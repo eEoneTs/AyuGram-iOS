@@ -43,20 +43,24 @@ private final class AyuGramChunk {
     enum Kind {
         case crumb
         case snowball
+        case spark
     }
 
     let layer = CALayer()
     var position: CGPoint
     var velocity: CGPoint
     var life: CGFloat
+    let maxLife: CGFloat
     let kind: Kind
     var gravity: CGFloat = 1800.0
+    var drag: CGFloat = 0.0
 
     init(kind: Kind, position: CGPoint, velocity: CGPoint, life: CGFloat) {
         self.kind = kind
         self.position = position
         self.velocity = velocity
         self.life = life
+        self.maxLife = max(0.01, life)
     }
 }
 
@@ -196,7 +200,6 @@ public final class AyuGramEffectsView: UIView {
     private var observers: [NSObjectProtocol] = []
     private var displayLink: CADisplayLink?
     private var inBackground = false
-    private var activeBursts = 0
     private var flakes: [AyuGramFlake] = []
     private var flakeLayers: [CALayer] = []
     private var flakeVariants: [Int] = []
@@ -386,7 +389,7 @@ public final class AyuGramEffectsView: UIView {
         }
 
         let running = self.showsParticles || self.showsPiles || !self.chunks.isEmpty
-        self.isHidden = !(running || self.activeBursts > 0)
+        self.isHidden = !running
         if running && active {
             if self.displayLink == nil {
                 let link = CADisplayLink(target: AyuGramDisplayLinkTarget(view: self), selector: #selector(AyuGramDisplayLinkTarget.tick(_:)))
@@ -1365,6 +1368,11 @@ public final class AyuGramEffectsView: UIView {
         var remaining: [AyuGramChunk] = []
         var splats: [CGPoint] = []
         for chunk in self.chunks {
+            if chunk.drag > 0.0 {
+                let factor = max(0.0, 1.0 - chunk.drag * dt)
+                chunk.velocity.x *= factor
+                chunk.velocity.y *= factor
+            }
             chunk.velocity.y += chunk.gravity * dt
             chunk.position.x += chunk.velocity.x * dt
             chunk.position.y += chunk.velocity.y * dt
@@ -1381,12 +1389,31 @@ public final class AyuGramEffectsView: UIView {
             chunk.layer.position = chunk.position
             if chunk.kind == .crumb && chunk.life < 0.5 {
                 chunk.layer.opacity = Float(max(0.0, chunk.life / 0.5))
+            } else if chunk.kind == .spark {
+                let progress = max(0.0, min(1.0, chunk.life / chunk.maxLife))
+                chunk.layer.opacity = Float(min(1.0, progress * 1.4))
+                let scale = 0.35 + 0.65 * progress
+                chunk.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
             }
             remaining.append(chunk)
         }
         self.chunks = remaining
         for point in splats {
             self.splat(at: point)
+        }
+        if self.chunks.isEmpty && !self.showsParticles && !self.showsPiles {
+            self.reload()
+        }
+    }
+
+    public func celebratePreview() {
+        guard !self.isPaused, self.bounds.width > 0.0, self.bounds.height > 0.0 else {
+            return
+        }
+        for index in 0 ..< 2 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.24, execute: { [weak self] in
+                self?.addBurst()
+            })
         }
     }
 
@@ -1396,7 +1423,7 @@ public final class AyuGramEffectsView: UIView {
             return
         }
         let lowered = text.lowercased()
-        let triggers = ["🎄", "🎆", "🎇", "🎉", "🥳", "с новым годом", "з новим роком", "happy new year"]
+        let triggers = ["🎄", "🎆", "🎇", "🎉", "🥳", "🎊", "🍾", "🥂", "с новым годом", "з новим роком", "happy new year", "салют", "фейерверк", "феєрверк", "firework"]
         guard triggers.contains(where: { lowered.contains($0) }) else {
             return
         }
@@ -1412,51 +1439,58 @@ public final class AyuGramEffectsView: UIView {
         guard size.width > 0.0, size.height > 0.0, !self.isPaused else {
             return
         }
+        self.superview?.bringSubviewToFront(self)
         let palette: [UIColor] = [
-            UIColor(red: 1.0, green: 0.35, blue: 0.31, alpha: 1.0),
-            UIColor(red: 1.0, green: 0.82, blue: 0.29, alpha: 1.0),
-            UIColor(red: 0.37, green: 0.86, blue: 0.52, alpha: 1.0),
-            UIColor(red: 0.35, green: 0.68, blue: 1.0, alpha: 1.0),
-            UIColor(red: 0.82, green: 0.52, blue: 1.0, alpha: 1.0)
+            UIColor(red: 1.0, green: 0.28, blue: 0.24, alpha: 1.0),
+            UIColor(red: 1.0, green: 0.78, blue: 0.16, alpha: 1.0),
+            UIColor(red: 0.22, green: 0.84, blue: 0.45, alpha: 1.0),
+            UIColor(red: 0.22, green: 0.62, blue: 1.0, alpha: 1.0),
+            UIColor(red: 0.82, green: 0.38, blue: 1.0, alpha: 1.0),
+            UIColor(red: 1.0, green: 0.45, blue: 0.72, alpha: 1.0)
         ]
-        let image = AyuGramEffectsView.particleImage(kind: 0)
-        let burst = CAEmitterLayer()
-        burst.frame = CGRect(origin: CGPoint(), size: size)
-        burst.zPosition = 8.0
-        burst.emitterShape = .point
-        burst.renderMode = .additive
-        burst.emitterPosition = CGPoint(x: CGFloat.random(in: size.width * 0.15 ... size.width * 0.85), y: CGFloat.random(in: size.height * 0.15 ... size.height * 0.45))
-        let cell = CAEmitterCell()
-        cell.contents = image.cgImage
-        cell.contentsScale = image.scale
-        cell.color = (palette.randomElement() ?? UIColor.white).cgColor
-        cell.birthRate = 400.0
-        cell.lifetime = 1.2
-        cell.lifetimeRange = 0.4
-        cell.velocity = 150.0
-        cell.velocityRange = 70.0
-        cell.emissionRange = CGFloat.pi * 2.0
-        cell.yAcceleration = 140.0
-        cell.scale = 0.7
-        cell.scaleRange = 0.3
-        cell.scaleSpeed = -0.35
-        cell.alphaSpeed = -0.8
-        burst.emitterCells = [cell]
-        burst.beginTime = CACurrentMediaTime()
-        self.layer.addSublayer(burst)
-        self.activeBursts += 1
-        self.isHidden = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: {
-            burst.birthRate = 0.0
-        })
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: { [weak self] in
-            burst.removeFromSuperlayer()
-            guard let self else {
-                return
-            }
-            self.activeBursts = max(0, self.activeBursts - 1)
-            self.reload()
-        })
+        let origin = CGPoint(x: CGFloat.random(in: size.width * 0.16 ... size.width * 0.84), y: CGFloat.random(in: size.height * 0.16 ... size.height * 0.46))
+        let primaryColor = palette.randomElement() ?? UIColor.systemOrange
+        let secondaryColor = palette.randomElement() ?? UIColor.systemYellow
+        let outerCount = 30
+        for index in 0 ..< outerCount {
+            let baseAngle = (CGFloat(index) / CGFloat(outerCount)) * CGFloat.pi * 2.0
+            let angle = baseAngle + CGFloat.random(in: -0.14 ... 0.14)
+            let speed = CGFloat.random(in: 140.0 ... 270.0)
+            let sparkSize = CGFloat.random(in: 4.5 ... 8.0)
+            let life = CGFloat.random(in: 0.95 ... 1.45)
+            let color = index % 3 == 0 ? secondaryColor : primaryColor
+            let chunk = AyuGramChunk(kind: .spark, position: origin, velocity: CGPoint(x: cos(angle) * speed, y: sin(angle) * speed - 35.0), life: life)
+            chunk.gravity = 210.0
+            chunk.drag = 1.65
+            chunk.layer.zPosition = 8.0
+            chunk.layer.backgroundColor = color.cgColor
+            chunk.layer.bounds = CGRect(x: 0.0, y: 0.0, width: sparkSize, height: sparkSize)
+            chunk.layer.cornerRadius = sparkSize / 2.0
+            chunk.layer.shadowColor = color.cgColor
+            chunk.layer.shadowOpacity = 0.7
+            chunk.layer.shadowRadius = 4.0
+            chunk.layer.shadowOffset = .zero
+            self.addChunk(chunk)
+        }
+        let innerCount = 12
+        for index in 0 ..< innerCount {
+            let angle = (CGFloat(index) / CGFloat(innerCount)) * CGFloat.pi * 2.0 + CGFloat.random(in: -0.2 ... 0.2)
+            let speed = CGFloat.random(in: 60.0 ... 130.0)
+            let sparkSize = CGFloat.random(in: 3.0 ... 5.0)
+            let life = CGFloat.random(in: 0.65 ... 1.0)
+            let chunk = AyuGramChunk(kind: .spark, position: origin, velocity: CGPoint(x: cos(angle) * speed, y: sin(angle) * speed - 20.0), life: life)
+            chunk.gravity = 160.0
+            chunk.drag = 1.9
+            chunk.layer.zPosition = 9.0
+            chunk.layer.backgroundColor = UIColor(red: 1.0, green: 0.96, blue: 0.82, alpha: 1.0).cgColor
+            chunk.layer.bounds = CGRect(x: 0.0, y: 0.0, width: sparkSize, height: sparkSize)
+            chunk.layer.cornerRadius = sparkSize / 2.0
+            chunk.layer.shadowColor = primaryColor.cgColor
+            chunk.layer.shadowOpacity = 0.85
+            chunk.layer.shadowRadius = 3.0
+            chunk.layer.shadowOffset = .zero
+            self.addChunk(chunk)
+        }
     }
 
     private static func particleImage(kind: Int32) -> UIImage {

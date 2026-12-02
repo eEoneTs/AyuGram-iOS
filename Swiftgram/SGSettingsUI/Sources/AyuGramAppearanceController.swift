@@ -88,6 +88,9 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
             return
         case .fireworks:
             AyuGramAppearance.shared.update { $0.fireworks = value }
+            if value {
+                AyuGramEffectsView.shared?.celebratePreview()
+            }
             return
         case .parallax:
             AyuGramAppearance.shared.update { $0.parallax = value }

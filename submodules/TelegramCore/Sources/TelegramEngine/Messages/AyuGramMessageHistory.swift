@@ -80,10 +80,20 @@ func ayuGramPrefetchHistoryMedia(postbox: Postbox, ids: [MessageId]) {
     guard AyuGramSettings.shared.snapshot.messageHistory, !ids.isEmpty else { return }
     let mediaBox = postbox.mediaBox
     let _ = (postbox.transaction { transaction -> [(Message, Media, MediaResource, MediaResourceUserContentType)] in
+        var items: [(Message, Media, MediaResource, MediaResourceUserContentType)] = []
+        for id in ids where id.namespace == Namespaces.Message.Cloud && id.peerId.namespace != Namespaces.Peer.SecretChat {
+            guard let message = transaction.getMessage(id), message.flags.contains(.Incoming), message.containsSecretMedia || message.attributes.contains(where: { $0 is AutoclearTimeoutMessageAttribute }) else { continue }
+            for media in message.media {
+                if let image = media as? TelegramMediaImage, let representation = largestImageRepresentation(image.representations) {
+                    items.append((message, image, representation.resource, .image))
+                } else if let file = media as? TelegramMediaFile, !file.isSticker, (file.size ?? 0) <= ayuGramKeptMediaLimit, file.isVideo || file.isAnimated || file.isVoice || file.isInstantVideo {
+                    items.append((message, file, file.resource, MediaResourceUserContentType(file: file)))
+                }
+            }
+        }
         let policy = transaction.getPreferencesEntry(key: ayuGramHistoryPolicyKey)?.get(AyuGramHistoryPolicy.self) ?? AyuGramHistoryPolicy()
         let selected = Set(policy.selectedChats)
-        guard policy.savePhotos, !selected.isEmpty else { return [] }
-        var items: [(Message, Media, MediaResource, MediaResourceUserContentType)] = []
+        guard policy.savePhotos, !selected.isEmpty else { return items }
         for id in ids where selected.contains(id.peerId.toInt64()) && ayuGramIsHistoryCandidate(transaction: transaction, id: id) {
             guard let message = transaction.getMessage(id) else { continue }
             for media in message.media {

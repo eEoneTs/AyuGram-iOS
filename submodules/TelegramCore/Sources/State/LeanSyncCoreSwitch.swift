@@ -1,6 +1,8 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
+import SGWebSettingsScheme
+import SGGHSettingsScheme
 internal import TelegramApi
 
 // The Lean sync core's switch (the M2b plan's decision 8): the app configuration's `ios_lean_sync_core`, read when an

@@ -817,15 +817,31 @@ private struct AyuParsedAICommand {
     let includeHistory: Bool
 }
 
+private let ayuBuiltinAICommandPrefixes: [String] = [".ai", ".ии", ".ші", ".шi", ".ia", ".ki", ".фш"]
+
 private func ayuParseAICommand(_ text: String, hasReply: Bool) -> AyuParsedAICommand? {
     guard AyuGramAIStreamSettings.chatCommandEnabled else {
         return nil
     }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let prefix = AyuGramAIStreamSettings.chatCommandPrefix
-    guard !prefix.isEmpty else {
-        return nil
+    var prefixes: [String] = []
+    let custom = AyuGramAIStreamSettings.chatCommandPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !custom.isEmpty {
+        prefixes.append(custom)
     }
+    for item in ayuBuiltinAICommandPrefixes where !prefixes.contains(where: { $0.lowercased() == item }) {
+        prefixes.append(item)
+    }
+    prefixes.sort(by: { $0.count > $1.count })
+    for prefix in prefixes {
+        if let parsed = ayuParseAICommand(trimmed, prefix: prefix, hasReply: hasReply) {
+            return parsed
+        }
+    }
+    return nil
+}
+
+private func ayuParseAICommand(_ trimmed: String, prefix: String, hasReply: Bool) -> AyuParsedAICommand? {
     let lowerTrimmed = trimmed.lowercased()
     let lowerPrefix = prefix.lowercased()
     if lowerTrimmed.hasPrefix(lowerPrefix + "+") {

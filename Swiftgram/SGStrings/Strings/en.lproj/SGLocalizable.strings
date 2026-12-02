@@ -1053,9 +1053,9 @@
 "Ayu.Guard.ResetText" = "You will need to log in again with a code. Your chats stay on Telegram's servers. The old session key stops working right away.";
 "Ayu.Guard.ResetConfirm" = "Log out";
 "Ayu.AIChatCommand" = "Command in chats";
-"Ayu.AIChatCommandInfo" = "Use .ai (or .ai+ for chat context) in any chat to stream an AI reply.";
+"Ayu.AIChatCommandInfo" = "Use .ai or .ии (also .ші, .ia, .ki, .фш; add + for chat context) in any chat to stream an AI reply.";
 "Ayu.AIChatPrefix" = "Command prefix";
-"Ayu.AIChatPrefixInfo" = "Prefix that triggers an AI streaming reply in chats (e.g. .ai).";
+"Ayu.AIChatPrefixInfo" = "Your own prefix in addition to the built-in .ai, .ии, .ші, .ia, .ki and .фш.";
 "Ayu.AISignature" = "Reply signature";
 "Ayu.AITypingSpeed" = "Typing speed";
 "Ayu.AITypingSpeedFast" = "Fast";

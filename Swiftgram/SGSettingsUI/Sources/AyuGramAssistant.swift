@@ -1355,6 +1355,8 @@ private final class AyuGramAssistantCell: UITableViewCell {
         for dot in self.dotLayers {
             dot.removeAllAnimations()
         }
+        self.label.attributedText = nil
+        self.label.font = UIFont.systemFont(ofSize: 16.0)
         self.label.text = message.text
         self.label.isHidden = message.text.isEmpty
         self.picture.image = message.image

@@ -580,13 +580,17 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
 
 private let ayuDeepAliases: [String: String] = [
     "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
-    "market": "marketplace", "profile": "profileextras", "ai": "assistant", "updates": "checkupdates",
+    "market": "marketplace", "profile": "profileextras", "ai": "assistant", "aisettings": "aiprovider", "settingsai": "aiprovider", "ghostmode": "ghost", "updates": "checkupdates",
     "log": "sessionlog", "build": "buildinfo", "report": "reportscam", "import": "importchat", "badge": "supporter",
     "stars": "larpstars", "ton": "larpton", "videosettings": "video", "sgsettings": "swiftgram",
     "apikey": "aikey", "key": "aikey", "aiapikey": "aikey", "token": "aikey", "groqkey": "aikey", "gemini": "geminikey", "geminiapikey": "geminikey",
     "provider": "aiprovider", "model": "aimodel", "language": "ailanguage", "persona": "aipersona", "style": "aistyle", "search": "searchengine",
     "plugin": "plugins", "marketplaces": "marketplace", "store": "marketplace", "submit": "submitplugin", "assistantsettings": "assistant",
     "deleted": "deletedchats", "effect": "effects", "profileextra": "profileextras", "support": "developer"
+]
+
+private let ayuDeepSettingsAliases: [String: String] = [
+    "ai": "aiprovider", "assistant": "aiprovider", "aisettings": "aiprovider", "privacy": "ghost", "ghostmode": "ghost"
 ]
 
 private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
@@ -641,6 +645,10 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
     parts = parts.filter { !$0.isEmpty }
     guard var name = parts.first else {
         return false
+    }
+    if (name == "settings" || name == "ayugram") && parts.count >= 2 {
+        parts.removeFirst()
+        name = ayuDeepSettingsAliases[parts[0]] ?? parts[0]
     }
     name = ayuDeepAliases[name] ?? name
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }

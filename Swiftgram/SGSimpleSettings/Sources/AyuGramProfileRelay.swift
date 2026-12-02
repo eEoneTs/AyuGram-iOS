@@ -221,6 +221,48 @@ public enum AyuGramProfileListMode: String, Codable, Equatable {
     case media
 }
 
+public struct AyuGramProfileLayoutItem: Codable, Equatable {
+    public var x: Double
+    public var y: Double
+    public var scale: Double
+    public var alpha: Double
+    public var hidden: Bool
+
+    public static let identity = AyuGramProfileLayoutItem(x: 0.0, y: 0.0, scale: 1.0, alpha: 1.0, hidden: false)
+
+    public static let elements: [String] = ["avatar", "title", "status", "server", "balance", "music", "bubbles"]
+
+    public init(x: Double, y: Double, scale: Double, alpha: Double, hidden: Bool) {
+        self.x = AyuGramProfileStyle.clamp(x, -0.6, 0.6, 0.0)
+        self.y = AyuGramProfileStyle.clamp(y, -1.2, 1.2, 0.0)
+        self.scale = AyuGramProfileStyle.clamp(scale, 0.3, 2.5, 1.0)
+        self.alpha = AyuGramProfileStyle.clamp(alpha, 0.0, 1.0, 1.0)
+        self.hidden = hidden
+    }
+
+    public var isIdentity: Bool {
+        return self == AyuGramProfileLayoutItem.identity
+    }
+
+    static func from(json: Any?) -> AyuGramProfileLayoutItem? {
+        guard let json = json as? [String: Any] else {
+            return nil
+        }
+        let item = AyuGramProfileLayoutItem(
+            x: (json["x"] as? NSNumber)?.doubleValue ?? 0.0,
+            y: (json["y"] as? NSNumber)?.doubleValue ?? 0.0,
+            scale: (json["s"] as? NSNumber)?.doubleValue ?? 1.0,
+            alpha: (json["a"] as? NSNumber)?.doubleValue ?? 1.0,
+            hidden: (json["h"] as? Bool) ?? false
+        )
+        return item.isIdentity ? nil : item
+    }
+
+    var jsonObject: [String: Any] {
+        return ["x": self.x, "y": self.y, "s": self.scale, "a": self.alpha, "h": self.hidden]
+    }
+}
+
 public struct AyuGramProfileStyle: Codable, Equatable {
     public var accent: UInt32?
     public var plate: UInt32?
@@ -229,10 +271,11 @@ public struct AyuGramProfileStyle: Codable, Equatable {
     public var avatar: Double
     public var title: Double
     public var blur: Double
+    public var layout: [String: AyuGramProfileLayoutItem]?
 
     public static let standard = AyuGramProfileStyle(accent: nil, plate: nil, opacity: 0.55, list: .none, avatar: 1.0, title: 1.0, blur: 0.0)
 
-    public init(accent: UInt32?, plate: UInt32?, opacity: Double, list: AyuGramProfileListMode, avatar: Double, title: Double, blur: Double) {
+    public init(accent: UInt32?, plate: UInt32?, opacity: Double, list: AyuGramProfileListMode, avatar: Double, title: Double, blur: Double, layout: [String: AyuGramProfileLayoutItem]? = nil) {
         self.accent = accent.map { $0 & 0xffffff }
         self.plate = plate.map { $0 & 0xffffff }
         self.opacity = AyuGramProfileStyle.clamp(opacity, 0.0, 1.0, 0.55)
@@ -240,6 +283,12 @@ public struct AyuGramProfileStyle: Codable, Equatable {
         self.avatar = AyuGramProfileStyle.clamp(avatar, 0.4, 1.6, 1.0)
         self.title = AyuGramProfileStyle.clamp(title, 0.5, 1.5, 1.0)
         self.blur = AyuGramProfileStyle.clamp(blur, 0.0, 1.0, 0.0)
+        let cleaned = (layout ?? [:]).filter { AyuGramProfileLayoutItem.elements.contains($0.key) && !$0.value.isIdentity }
+        self.layout = cleaned.isEmpty ? nil : cleaned
+    }
+
+    public func layoutItem(_ element: String) -> AyuGramProfileLayoutItem {
+        return self.layout?[element] ?? .identity
     }
 
     public var isStandard: Bool {
@@ -276,7 +325,16 @@ public struct AyuGramProfileStyle: Codable, Equatable {
             list: list,
             avatar: (json["avatar"] as? NSNumber)?.doubleValue ?? 1.0,
             title: (json["title"] as? NSNumber)?.doubleValue ?? 1.0,
-            blur: (json["blur"] as? NSNumber)?.doubleValue ?? 0.0
+            blur: (json["blur"] as? NSNumber)?.doubleValue ?? 0.0,
+            layout: (json["layout"] as? [String: Any]).map { raw -> [String: AyuGramProfileLayoutItem] in
+                var result: [String: AyuGramProfileLayoutItem] = [:]
+                for (key, value) in raw {
+                    if let item = AyuGramProfileLayoutItem.from(json: value) {
+                        result[key] = item
+                    }
+                }
+                return result
+            }
         )
         return style.isStandard ? nil : style
     }
@@ -289,7 +347,14 @@ public struct AyuGramProfileStyle: Codable, Equatable {
             "list": self.list.rawValue,
             "avatar": self.avatar,
             "title": self.title,
-            "blur": self.blur
+            "blur": self.blur,
+            "layout": self.layout.map { layout -> Any in
+                var result: [String: Any] = [:]
+                for (key, value) in layout {
+                    result[key] = value.jsonObject
+                }
+                return result
+            } ?? NSNull()
         ]
     }
 }

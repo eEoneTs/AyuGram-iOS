@@ -91,6 +91,12 @@ protocol PeerInfoHeaderTextFieldNode: ASDisplayNode {
 let TitleNodeStateRegular = 0
 let TitleNodeStateExpanded = 1
 
+private final class AyuProfileDesignerGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
+    }
+}
+
 final class PeerInfoHeaderNode: ASDisplayNode {
     private var context: AccountContext
     private let isPremiumDisabled: Bool
@@ -174,6 +180,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     private var ayuRelayObserver: NSObjectProtocol?
     var ayuOpenFakeGift: ((StarGift.UniqueGift) -> Void)?
     private var ayuFakeStatusGift: StarGift.UniqueGift?
+    private var ayuDesignerOpacity: [ObjectIdentifier: (base: Float, applied: Float)] = [:]
+    private var ayuDesignerObserver: NSObjectProtocol?
+    private var ayuDesignerOutline: CAShapeLayer?
+    private var ayuDesignerRecognizers: [UIGestureRecognizer] = []
+    private let ayuDesignerGestureDelegate = AyuProfileDesignerGestureDelegate()
+    private var ayuDesignerFrames: [String: CGRect] = [:]
+    private var ayuDesignerPeerId: Int64?
+    private var ayuDesignerWidth: CGFloat = 0.0
+    private weak var ayuDesignerScrollView: UIScrollView?
+    private var ayuDesignerAccent: UIColor = .white
 
     private func ayuApplyFakeStatus(peer: EnginePeer?) -> EnginePeer? {
         self.ayuFakeStatusGift = nil
@@ -669,6 +685,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         if let ayuRelayObserver = self.ayuRelayObserver {
             NotificationCenter.default.removeObserver(ayuRelayObserver)
         }
+        if let ayuDesignerObserver = self.ayuDesignerObserver {
+            NotificationCenter.default.removeObserver(ayuDesignerObserver)
+        }
     }
     
     private func refreshAyuPresence() {
@@ -705,6 +724,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     override func didLoad() {
         super.didLoad()
+        self.ayuDesignerObserver = NotificationCenter.default.addObserver(forName: AyuGramProfileDesigner.didChange, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            let designer = AyuGramProfileDesigner.shared
+            if self.ayuDesignerPeerId != nil || (designer.activePeerId != nil && !self.isSettings) {
+                self.requestUpdateLayout?(false)
+            }
+        })
         if self.isSettings || self.isMyProfile {
             self.refreshAyuPresence()
             let timer = SwiftSignalKit.Timer(timeout: 5.0, repeat: true, completion: { [weak self] in
@@ -2169,6 +2197,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.ayuPresenceLabel.lineBreakMode = .byTruncatingTail
             let ayuBalanceShift: CGFloat = (currentWalletBalance != nil && !self.isAvatarExpanded) ? 30.0 : 0.0
             let frame = CGRect(x: 24.0, y: max(subtitleFrame.maxY, usernameFrame.maxY) + titleOffset + 9.0 + ayuBalanceShift, width: max(0.0, width - 48.0), height: 20.0)
+            self.ayuPresenceLabel.layer.transform = CATransform3DIdentity
             transition.updateFrame(view: self.ayuPresenceLabel, frame: frame)
             transition.updateAlpha(layer: self.ayuPresenceLabel.layer, alpha: state.isEditing || self.isAvatarExpanded || isSearching ? 0.0 : 1.0 - titleCollapseFraction)
         } else {
@@ -3541,7 +3570,260 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.updateAvatarMask(transition: .immediate)
         }
         
+        self.ayuApplyDesignerLayout(peer: peer, style: ayuStyle, width: width, collapse: titleCollapseFraction, isEditing: state.isEditing, accent: presentationData.theme.list.itemAccentColor)
+        
         return resolvedHeight
+    }
+
+    private func ayuDesignerTransform(_ item: AyuGramProfileLayoutItem, width: CGFloat, factor: CGFloat) -> CATransform3D {
+        let dx = CGFloat(item.x) * width * factor
+        let dy = CGFloat(item.y) * width * factor
+        let scale = 1.0 + (CGFloat(item.scale) - 1.0) * factor
+        if dx == 0.0 && dy == 0.0 && scale == 1.0 {
+            return CATransform3DIdentity
+        }
+        var transform = CATransform3DMakeTranslation(dx, dy, 0.0)
+        transform = CATransform3DScale(transform, scale, scale, 1.0)
+        return transform
+    }
+
+    private func ayuDesignerSetAlpha(_ layer: CALayer, factor: CGFloat) {
+        let key = ObjectIdentifier(layer)
+        let current = layer.opacity
+        var base = current
+        if let entry = self.ayuDesignerOpacity[key], abs(entry.applied - current) < 0.0001 {
+            base = entry.base
+        }
+        if factor >= 0.999 {
+            if self.ayuDesignerOpacity.removeValue(forKey: key) != nil {
+                layer.opacity = base
+            }
+            return
+        }
+        let applied = base * Float(max(0.0, factor))
+        layer.opacity = applied
+        self.ayuDesignerOpacity[key] = (base, applied)
+    }
+
+    private func ayuDesignerApply(layer: CALayer, item: AyuGramProfileLayoutItem, width: CGFloat, factor: CGFloat, designing: Bool, useTransform: Bool = false) {
+        let transform = self.ayuDesignerTransform(item, width: width, factor: factor)
+        if useTransform {
+            if !CATransform3DEqualToTransform(layer.transform, transform) {
+                layer.transform = transform
+            }
+        } else if !CATransform3DEqualToTransform(layer.sublayerTransform, transform) {
+            layer.sublayerTransform = transform
+        }
+        var target: CGFloat = item.hidden ? 0.0 : CGFloat(item.alpha)
+        if designing && item.hidden {
+            target = 0.25
+        }
+        self.ayuDesignerSetAlpha(layer, factor: 1.0 + (target - 1.0) * factor)
+    }
+
+    private func ayuDesignerRect(_ rect: CGRect, item: AyuGramProfileLayoutItem, width: CGFloat, factor: CGFloat) -> CGRect {
+        let scale = 1.0 + (CGFloat(item.scale) - 1.0) * factor
+        let size = CGSize(width: rect.width * scale, height: rect.height * scale)
+        let center = CGPoint(x: rect.midX + CGFloat(item.x) * width * factor, y: rect.midY + CGFloat(item.y) * width * factor)
+        return CGRect(x: center.x - size.width / 2.0, y: center.y - size.height / 2.0, width: size.width, height: size.height)
+    }
+
+    private func ayuApplyDesignerLayout(peer: EnginePeer?, style: AyuGramProfileStyle?, width: CGFloat, collapse: CGFloat, isEditing: Bool, accent: UIColor) {
+        guard let peer else {
+            return
+        }
+        let rawId = ayuGramRawPeerId(peer.id)
+        let designer = AyuGramProfileDesigner.shared
+        let designing = !self.isSettings && designer.isActive(peerId: rawId)
+        self.ayuDesignerPeerId = designing ? rawId : nil
+        self.ayuDesignerWidth = width
+        self.ayuDesignerAccent = accent
+        let layout: [String: AyuGramProfileLayoutItem] = designing ? designer.draft : (style?.layout ?? [:])
+        let factor: CGFloat = (self.isAvatarExpanded || isEditing) ? 0.0 : max(0.0, min(1.0, 1.0 - collapse))
+        let item: (String) -> AyuGramProfileLayoutItem = { key in
+            return layout[key] ?? .identity
+        }
+
+        self.ayuDesignerApply(layer: self.avatarListNode.layer, item: item("avatar"), width: width, factor: factor, designing: designing)
+        self.ayuDesignerApply(layer: self.titleNodeContainer.layer, item: item("title"), width: width, factor: factor, designing: designing)
+        self.ayuDesignerApply(layer: self.subtitleNodeContainer.layer, item: item("status"), width: width, factor: factor, designing: designing)
+        self.ayuDesignerApply(layer: self.ayuPresenceLabel.layer, item: item("server"), width: width, factor: factor, designing: designing, useTransform: true)
+        if let view = self.walletBalance?.view {
+            self.ayuDesignerApply(layer: view.layer, item: item("balance"), width: width, factor: factor, designing: designing)
+        }
+        let musicItem = item("music")
+        if let view = self.music?.view {
+            self.ayuDesignerApply(layer: view.layer, item: musicItem, width: width, factor: factor, designing: designing)
+        }
+        if let view = self.musicBackground {
+            let moved = musicItem.x != 0.0 || musicItem.y != 0.0 || musicItem.scale != 1.0
+            var target: CGFloat = musicItem.hidden ? (designing ? 0.25 : 0.0) : CGFloat(musicItem.alpha)
+            if moved {
+                target = 0.0
+            }
+            self.ayuDesignerSetAlpha(view.layer, factor: 1.0 + (target - 1.0) * factor)
+        }
+        if let view = self.ayuBubblesView {
+            self.ayuDesignerApply(layer: view.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
+        }
+        if let view = self.ayuBubblesHaloView {
+            self.ayuDesignerApply(layer: view.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
+        }
+
+        if designing {
+            var frames: [String: CGRect] = [:]
+            let add: (String, CGRect?) -> Void = { key, rect in
+                guard let rect, rect.width > 1.0, rect.height > 1.0 else {
+                    return
+                }
+                frames[key] = self.ayuDesignerRect(rect, item: item(key), width: width, factor: factor)
+            }
+            add("avatar", self.avatarListNode.view.convert(self.avatarListNode.view.bounds, to: self.view))
+            let titleCenter = self.titleNodeContainer.view.convert(CGPoint(), to: self.view)
+            add("title", CGRect(x: titleCenter.x - 130.0, y: titleCenter.y - 20.0, width: 260.0, height: 40.0))
+            let statusCenter = self.subtitleNodeContainer.view.convert(CGPoint(), to: self.view)
+            add("status", CGRect(x: statusCenter.x - 120.0, y: statusCenter.y - 12.0, width: 240.0, height: 24.0))
+            if !self.ayuPresenceLabel.isHidden, let superview = self.ayuPresenceLabel.superview {
+                let base = self.ayuPresenceLabel.layer.transform
+                self.ayuPresenceLabel.layer.transform = CATransform3DIdentity
+                add("server", superview.convert(self.ayuPresenceLabel.frame, to: self.view))
+                self.ayuPresenceLabel.layer.transform = base
+            }
+            if let view = self.walletBalance?.view, view.superview != nil {
+                add("balance", view.convert(view.bounds, to: self.view))
+            }
+            if let view = self.music?.view, view.superview != nil {
+                add("music", view.convert(view.bounds, to: self.view))
+            }
+            if let view = self.ayuBubblesView, view.superview != nil {
+                add("bubbles", view.convert(view.bounds, to: self.view))
+            }
+            self.ayuDesignerFrames = frames
+            self.ayuInstallDesignerGestures()
+            self.ayuUpdateDesignerOutline()
+        } else {
+            self.ayuDesignerFrames = [:]
+            self.ayuRemoveDesignerGestures()
+        }
+    }
+
+    private static let ayuDesignerHitOrder: [String] = ["server", "balance", "status", "title", "music", "avatar", "bubbles"]
+
+    private func ayuDesignerHit(_ point: CGPoint) -> String? {
+        for key in PeerInfoHeaderNode.ayuDesignerHitOrder {
+            if let frame = self.ayuDesignerFrames[key], frame.insetBy(dx: -8.0, dy: -8.0).contains(point) {
+                return key
+            }
+        }
+        return nil
+    }
+
+    private func ayuInstallDesignerGestures() {
+        guard self.ayuDesignerRecognizers.isEmpty else {
+            return
+        }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.ayuDesignerTapped(_:)))
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(self.ayuDesignerPanned(_:)))
+        pan.maximumNumberOfTouches = 1
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(self.ayuDesignerPinched(_:)))
+        for recognizer in [tap, pan, pinch] as [UIGestureRecognizer] {
+            recognizer.delegate = self.ayuDesignerGestureDelegate
+            self.view.addGestureRecognizer(recognizer)
+        }
+        self.ayuDesignerRecognizers = [tap, pan, pinch]
+        var current = self.view.superview
+        while let view = current {
+            if let scrollView = view as? UIScrollView {
+                scrollView.isScrollEnabled = false
+                self.ayuDesignerScrollView = scrollView
+                break
+            }
+            current = view.superview
+        }
+    }
+
+    private func ayuRemoveDesignerGestures() {
+        for recognizer in self.ayuDesignerRecognizers {
+            self.view.removeGestureRecognizer(recognizer)
+        }
+        self.ayuDesignerRecognizers = []
+        self.ayuDesignerScrollView?.isScrollEnabled = true
+        self.ayuDesignerScrollView = nil
+        self.ayuDesignerOutline?.removeFromSuperlayer()
+        self.ayuDesignerOutline = nil
+    }
+
+    private func ayuUpdateDesignerOutline() {
+        guard let selected = AyuGramProfileDesigner.shared.selected, let frame = self.ayuDesignerFrames[selected] else {
+            self.ayuDesignerOutline?.removeFromSuperlayer()
+            self.ayuDesignerOutline = nil
+            return
+        }
+        let outline: CAShapeLayer
+        if let current = self.ayuDesignerOutline {
+            outline = current
+        } else {
+            outline = CAShapeLayer()
+            outline.fillColor = UIColor.clear.cgColor
+            outline.lineWidth = 2.0
+            outline.lineDashPattern = [6, 4]
+            self.ayuDesignerOutline = outline
+        }
+        if outline.superlayer !== self.view.layer {
+            self.view.layer.addSublayer(outline)
+        }
+        outline.strokeColor = self.ayuDesignerAccent.cgColor
+        outline.frame = self.view.bounds
+        outline.path = UIBezierPath(roundedRect: frame.insetBy(dx: -6.0, dy: -6.0), cornerRadius: 10.0).cgPath
+    }
+
+    @objc private func ayuDesignerTapped(_ recognizer: UITapGestureRecognizer) {
+        guard self.ayuDesignerPeerId != nil else {
+            return
+        }
+        AyuGramProfileDesigner.shared.selected = self.ayuDesignerHit(recognizer.location(in: self.view))
+    }
+
+    @objc private func ayuDesignerPanned(_ recognizer: UIPanGestureRecognizer) {
+        guard self.ayuDesignerPeerId != nil, self.ayuDesignerWidth > 0.0 else {
+            return
+        }
+        let designer = AyuGramProfileDesigner.shared
+        if recognizer.state == .began {
+            let point = recognizer.location(in: self.view)
+            if let selected = designer.selected, let frame = self.ayuDesignerFrames[selected], frame.insetBy(dx: -8.0, dy: -8.0).contains(point) {
+            } else if let hit = self.ayuDesignerHit(point) {
+                designer.selected = hit
+            }
+        }
+        guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
+            return
+        }
+        let translation = recognizer.translation(in: self.view)
+        recognizer.setTranslation(CGPoint(), in: self.view)
+        let width = self.ayuDesignerWidth
+        designer.update(selected) { item in
+            item.x += Double(translation.x / width)
+            item.y += Double(translation.y / width)
+        }
+    }
+
+    @objc private func ayuDesignerPinched(_ recognizer: UIPinchGestureRecognizer) {
+        guard self.ayuDesignerPeerId != nil else {
+            return
+        }
+        let designer = AyuGramProfileDesigner.shared
+        if recognizer.state == .began, designer.selected == nil {
+            designer.selected = self.ayuDesignerHit(recognizer.location(in: self.view))
+        }
+        guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
+            return
+        }
+        let scale = recognizer.scale
+        recognizer.scale = 1.0
+        designer.update(selected) { item in
+            item.scale *= Double(scale)
+        }
     }
     
     private func buttonPressed(_ buttonNode: PeerInfoHeaderButtonNode, gesture: ContextGesture?) {

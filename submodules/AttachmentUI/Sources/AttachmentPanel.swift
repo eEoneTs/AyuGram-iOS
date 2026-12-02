@@ -1241,6 +1241,7 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
             self.containerNode.addSubnode(self.backgroundNode)
             self.containerNode.addSubnode(self.separatorNode)
             self.containerNode.addSubnode(self.scrollNode)
+            self.scrollNode.view.addSubview(self.itemsContainer)
         }
 
         self.addSubnode(self.secondaryButtonNode)
@@ -2270,7 +2271,7 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
                     style: self.panelStyle == .glass ? .glass : .legacy,
                     type: type,
                     isFirstOrLast: i == 0 || i == buttons.count - 1,
-                    isSelected: false,
+                    isSelected: self.panelStyle == .legacy && i == self.selectedIndex,
                     isAnimating: i == self.selectedIndex,
                     strings: self.presentationData.strings,
                     theme: self.presentationData.theme,
@@ -2389,6 +2390,9 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
         }
 
         let contentSize = CGSize(width: mostRightX, height: self.buttonSize.height)
+        if case .legacy = self.panelStyle {
+            transition.setFrame(view: self.itemsContainer, frame: CGRect(origin: CGPoint(), size: CGSize(width: max(contentSize.width, layout.size.width), height: contentSize.height)))
+        }
         if self.scrollNode.view.bounds.width > 0.0 {
             if contentSize != self.scrollNode.view.contentSize {
                 self.scrollNode.view.contentSize = contentSize

@@ -3296,7 +3296,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         transition.updatePosition(node: self.inputPanelOverlayNode, position: CGRect(origin: apparentInputBackgroundFrame.origin, size: layout.size).center, beginWithCurrentState: true)
         transition.updateBounds(node: self.inputPanelOverlayNode, bounds: CGRect(origin: CGPoint(x: 0.0, y: apparentInputBackgroundFrame.origin.y), size: layout.size), beginWithCurrentState: true)
         var ayuInputBackgroundFrame = apparentInputBackgroundFrame
-        if self.legacyInputPanelSeparatorNode != nil, ayuInputBackgroundFrame.maxY < layout.size.height {
+        if self.legacyInputPanelSeparatorNode != nil, inputNodeForState == nil, ayuInputBackgroundFrame.maxY < layout.size.height {
             ayuInputBackgroundFrame.size.height = layout.size.height - ayuInputBackgroundFrame.minY
         }
         self.ayuInputBackgroundBaseFrame = apparentInputBackgroundFrame

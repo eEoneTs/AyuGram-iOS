@@ -1058,6 +1058,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.mediaActionButtons.expandMediaInputButtonBackgroundView.alpha = 0.0
         if self.legacyChrome {
             self.mediaActionButtons.expandMediaInputButtonBackgroundView.hidesBackgroundInLegacyUI = true
+            self.attachmentButtonBackground.hidesBackgroundInLegacyUI = true
         }
         
         self.searchLayoutClearButton.highligthedChanged = { [weak self] highlighted in

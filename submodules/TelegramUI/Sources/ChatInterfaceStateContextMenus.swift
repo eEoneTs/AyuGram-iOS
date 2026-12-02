@@ -1651,6 +1651,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         if (resourceAvailable && !message.containsSecretMedia || ayuPrivateMediaDisplayMessage(message) != nil) && !isCopyProtected && message.id.peerId.namespace != Namespaces.Peer.SecretChat {
             var mediaReference: AnyMediaReference?
             var isVideo = false
+            var ayuRoundFile: TelegramMediaFile?
             for media in message.effectiveMedia {
                 if let image = media as? TelegramMediaImage, let _ = largestImageRepresentation(image.representations) {
                     mediaReference = ayuPrivateMediaDisplayMessage(message) != nil ? ImageMediaReference.message(message: MessageReference(message), media: image).abstract : ImageMediaReference.standalone(media: image).abstract
@@ -1658,6 +1659,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 } else if let file = media as? TelegramMediaFile, file.isVideo {
                     mediaReference = FileMediaReference.standalone(media: file).abstract
                     isVideo = true
+                    if file.isInstantVideo {
+                        ayuRoundFile = file
+                    }
                     break
                 }
             }
@@ -1675,6 +1679,19 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     f(.default)
                 })))
                 if !SGSimpleSettings.shared.contextShowSaveMedia { sgActions.append(actions.removeLast()) }
+                if let ayuRoundFile {
+                    actions.append(.action(ContextMenuActionItem(text: i18n("Ayu.RoundStudio.Title", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+                        return generateTintedImage(image: UIImage(systemName: "circle.circle"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        f(.default)
+                        let _ = (context.account.postbox.mediaBox.resourceData(ayuRoundFile.resource, option: .complete(waitUntilFetchStatus: false))
+                        |> filter { $0.complete }
+                        |> take(1)
+                        |> deliverOnMainQueue).startStandalone(next: { data in
+                            ayuGramPresentRoundStudio(context: context, videoPath: data.path)
+                        })
+                    })))
+                }
             }
         }
         

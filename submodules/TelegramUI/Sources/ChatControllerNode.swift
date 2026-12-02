@@ -266,6 +266,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private let inputPanelOverlayNode: SparseNode
     private let inputPanelClippingNode: SparseNode
     let inputPanelBackgroundNode: NavigationBackgroundNode
+    private var ayuInputBackgroundBaseFrame: CGRect?
     private let legacyInputPanelSeparatorNode: ASDisplayNode?
     
     private var intrinsicInputPanelBackgroundNodeSize: CGSize?
@@ -2981,16 +2982,21 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             isInputExpansionEnabled = true
         }
         
-        let previousInputPanelBackgroundFrame = self.inputPanelBackgroundNode.frame
+        let previousInputPanelBackgroundFrame = self.ayuInputBackgroundBaseFrame ?? self.inputPanelBackgroundNode.frame
         transition.updateFrame(node: self.inputPanelContainerNode, frame: CGRect(origin: CGPoint(), size: layout.size))
         self.inputPanelContainerNode.update(size: layout.size, scrollableDistance: max(0.0, maximumInputNodeHeight - layout.standardInputHeight), isExpansionEnabled: isInputExpansionEnabled, transition: transition)
         transition.updatePosition(node: self.inputPanelClippingNode, position: CGRect(origin: apparentInputBackgroundFrame.origin, size: layout.size).center, beginWithCurrentState: true)
         transition.updateBounds(node: self.inputPanelClippingNode, bounds: CGRect(origin: CGPoint(x: 0.0, y: apparentInputBackgroundFrame.origin.y), size: layout.size), beginWithCurrentState: true)
         transition.updatePosition(node: self.inputPanelOverlayNode, position: CGRect(origin: apparentInputBackgroundFrame.origin, size: layout.size).center, beginWithCurrentState: true)
         transition.updateBounds(node: self.inputPanelOverlayNode, bounds: CGRect(origin: CGPoint(x: 0.0, y: apparentInputBackgroundFrame.origin.y), size: layout.size), beginWithCurrentState: true)
-        transition.updateFrame(node: self.inputPanelBackgroundNode, frame: apparentInputBackgroundFrame, beginWithCurrentState: true)
+        var ayuInputBackgroundFrame = apparentInputBackgroundFrame
+        if self.legacyInputPanelSeparatorNode != nil, ayuInputBackgroundFrame.maxY < layout.size.height {
+            ayuInputBackgroundFrame.size.height = layout.size.height - ayuInputBackgroundFrame.minY
+        }
+        self.ayuInputBackgroundBaseFrame = apparentInputBackgroundFrame
+        transition.updateFrame(node: self.inputPanelBackgroundNode, frame: ayuInputBackgroundFrame, beginWithCurrentState: true)
         if let legacyInputPanelSeparatorNode = self.legacyInputPanelSeparatorNode {
-            self.inputPanelBackgroundNode.update(size: apparentInputBackgroundFrame.size, transition: transition, beginWithCurrentState: true)
+            self.inputPanelBackgroundNode.update(size: ayuInputBackgroundFrame.size, transition: transition, beginWithCurrentState: true)
             transition.updateFrame(node: legacyInputPanelSeparatorNode, frame: CGRect(origin: CGPoint(x: 0.0, y: apparentInputBackgroundFrame.origin.y), size: CGSize(width: apparentInputBackgroundFrame.size.width, height: UIScreenPixel)))
         }
         

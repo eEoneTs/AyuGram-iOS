@@ -54,6 +54,19 @@ public enum AyuGramBackgroundMode: String, CaseIterable {
     }
 }
 
+public enum AyuGramTerminatedNotice {
+    private static let key = "ayuGram.terminatedNotice.disabled"
+
+    public static var isEnabled: Bool {
+        get {
+            return !UserDefaults.standard.bool(forKey: AyuGramTerminatedNotice.key)
+        }
+        set {
+            UserDefaults.standard.set(!newValue, forKey: AyuGramTerminatedNotice.key)
+        }
+    }
+}
+
 public enum AyuGramBackgroundLean {
     public static let didChange = Notification.Name("AyuGram.BackgroundLean.didChange")
 

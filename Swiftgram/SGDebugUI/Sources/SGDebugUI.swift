@@ -49,6 +49,7 @@ private enum SGDebugToggles: String {
     case forceImmediateShareSheet
     case legacyNotificationsFix
     case inputToolbar
+    case terminatedNotice
 }
 
 
@@ -85,6 +86,7 @@ private func SGDebugControllerEntries(presentationData: PresentationData) -> [SG
     entries.append(.header(id: id.count, section: .background, text: i18n("Ayu.BackgroundMode.Header", lang), badge: nil))
     entries.append(.oneFromManySelector(id: id.count, section: .background, settingName: .backgroundMode, text: i18n("Ayu.BackgroundMode", lang), value: i18n(AyuGramBackgroundMode.current.titleKey, lang), enabled: true))
     entries.append(.notice(id: id.count, section: .background, text: i18n("Ayu.BackgroundMode.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .background, settingName: .terminatedNotice, value: AyuGramTerminatedNotice.isEnabled, text: i18n("Ayu.TerminatedNoticeToggle", lang), enabled: true))
     return entries
 }
 private func okUndoController(_ text: String, _ presentationData: PresentationData) -> UndoOverlayController {
@@ -107,6 +109,8 @@ public func sgDebugController(context: AccountContext) -> ViewController {
                 SGSimpleSettings.shared.synchronizeShared()
             case .inputToolbar:
                 SGSimpleSettings.shared.inputToolbar = value
+            case .terminatedNotice:
+                AyuGramTerminatedNotice.isEnabled = value
         }
     }, setOneFromManyValue: { setting in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }

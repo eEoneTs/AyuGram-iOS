@@ -84,11 +84,11 @@ final class CameraDeviceContext {
         let audio = cameraAttachesAudio(captureMode: captureMode, configuredAudio: audio)
                 
         let ultraWide = self.isRoundVideo && !self.exclusive && !self.additional && self.allowsUltraWide && session.hasMultiCam
-        self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: ultraWide)
+        self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: ultraWide, lockLens: self.isRoundVideo)
         self.device.configureDeviceFormat(maxDimensions: self.maxDimensions(additional: self.additional, preferWide: preferWide), maxFramerate: self.preferredMaxFrameRate(useLower: preferLowerFramerate), captureMode: captureMode)
         if ultraWide && self.device.isVirtualDevice && !self.device.activeFormatSupportsMultiCam {
             self.allowsUltraWide = false
-            self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: false)
+            self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, ultraWide: false, lockLens: self.isRoundVideo)
             self.device.configureDeviceFormat(maxDimensions: self.maxDimensions(additional: self.additional, preferWide: preferWide), maxFramerate: self.preferredMaxFrameRate(useLower: preferLowerFramerate), captureMode: captureMode)
         }
         self.input.configure(for: session, device: self.device, audio: audio && switchAudio)

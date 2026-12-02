@@ -501,7 +501,7 @@ final class AyuGramBackgroundNotifier {
     }
 
     func notifyTerminated() {
-        if AyuGramBackgroundNotifier.usesBark {
+        if AyuGramBackgroundNotifier.usesBark || !AyuGramTerminatedNotice.isEnabled {
             return
         }
         let locale = self.presentationData()?.strings.baseLanguageCode ?? "en"

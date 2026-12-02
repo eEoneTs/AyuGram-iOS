@@ -2672,6 +2672,10 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
             let scrollFrame = CGRect(origin: CGPoint(x: tabBarFrame.minX + 3.0, y: topAccessoryHeight + (isSelecting ? -11.0 : 0.0)), size: CGSize(width: tabBarFrame.width - 3.0 * 2.0, height: self.buttonSize.height))
             transition.updatePosition(node: self.scrollNode, position: scrollFrame.center)
             transition.updateBounds(node: self.scrollNode, bounds: CGRect(origin: CGPoint(x: self.scrollNode.view.contentOffset.x, y: 0.0), size: scrollFrame.size))
+        } else {
+            let scrollFrame = CGRect(origin: CGPoint(x: 0.0, y: topAccessoryHeight), size: CGSize(width: layout.size.width, height: self.buttonSize.height))
+            transition.updatePosition(node: self.scrollNode, position: scrollFrame.center)
+            transition.updateBounds(node: self.scrollNode, bounds: CGRect(origin: CGPoint(x: self.scrollNode.view.contentOffset.x, y: 0.0), size: scrollFrame.size))
         }
         self.updateViews(transition: .immediate)
 

@@ -1095,3 +1095,4 @@
 "Ayu.Effects.GlassTuneInfo" = "Like the Liquid Glass setting on iPhone: tinted glass is denser and easier to read, clear glass lets more of the wallpaper through.";
 "Ayu.Power.Cap60" = "Limit to 60 Hz";
 "Ayu.Power.Cap60Info" = "AyuGram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
+"Ayu.TerminatedNoticeToggle" = "Notify when AyuGram is closed";

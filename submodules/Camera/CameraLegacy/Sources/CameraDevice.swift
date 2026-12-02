@@ -31,7 +31,7 @@ final class CameraDevice {
     
     private(set) var audioDevice: AVCaptureDevice? = nil
         
-    func configure(for session: CameraSession, position: Camera.Position, dual: Bool, switchAudio: Bool, ultraWide: Bool = false) {
+    func configure(for session: CameraSession, position: Camera.Position, dual: Bool, switchAudio: Bool, ultraWide: Bool = false, lockLens: Bool = false) {
         self.position = position
         
         var selectedDevice: AVCaptureDevice?
@@ -61,7 +61,11 @@ final class CameraDevice {
         if #available(iOS 15.0, *), let device = selectedDevice, device.isVirtualDevice {
             do {
                 try device.lockForConfiguration()
-                device.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
+                if lockLens {
+                    device.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
+                } else {
+                    device.setPrimaryConstituentDeviceSwitchingBehavior(.auto, restrictedSwitchingBehaviorConditions: [])
+                }
                 device.unlockForConfiguration()
             } catch {
             }

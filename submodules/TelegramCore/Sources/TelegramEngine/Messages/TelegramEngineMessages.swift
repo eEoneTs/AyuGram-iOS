@@ -2090,7 +2090,27 @@ public extension TelegramEngine {
         }
         
         public func composeAIMessage(text: ComposedRichMessage, mode: TelegramComposeAIMessageMode) -> Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> {
-            return _internal_composeAIMessage(account: self.account, text: text, mode: mode)
+            let base = _internal_composeAIMessage(account: self.account, text: text, mode: mode)
+            guard case let .translate(toLanguage, _, _) = mode, case let .plain(plainText, _) = text, !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return base
+            }
+            let google: Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> = gtranslate(plainText, toLanguage)
+            |> map { translated -> TelegramAIComposeMessageResult in
+                return TelegramAIComposeMessageResult(text: .plain(text: translated, entities: []), diffRanges: [])
+            }
+            |> mapError { _ -> TelegramAIComposeMessageError in
+                return .generic
+            }
+            if SGSimpleSettings.shared.translationBackend == SGSimpleSettings.TranslationBackend.gtranslate.rawValue {
+                return google
+            }
+            return base
+            |> `catch` { error -> Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> in
+                return google
+                |> mapError { _ -> TelegramAIComposeMessageError in
+                    return error
+                }
+            }
         }
         
         public func requestAIMessageStylePreview(reference: TelegramComposeAIMessageMode.CloudStyle.Reference, index: Int) -> Signal<AIMessageStylePreview?, NoError> {

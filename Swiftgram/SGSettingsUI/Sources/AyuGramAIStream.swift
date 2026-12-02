@@ -438,7 +438,7 @@ private final class AyuGramChatStreamSession {
         let initialText = "…"
         var replySubject: EngineMessageReplySubject?
         if let replyTo = self.replyTo {
-            replySubject = EngineMessageReplySubject(messageId: replyTo, quote: nil)
+            replySubject = EngineMessageReplySubject(messageId: replyTo, quote: nil, innerSubject: nil)
         }
         let message: EnqueueMessage = .message(
             text: initialText,
@@ -478,6 +478,7 @@ private final class AyuGramChatStreamSession {
         let peerId = self.peerId
         let poll = Signal<EngineMessage.Id?, NoError> { subscriber in
             let disposable = MetaDisposable()
+            let stopped = Atomic<Bool>(value: false)
             func check() {
                 disposable.set((account.postbox.transaction { transaction -> EngineMessage.Id? in
                     if let local = transaction.getMessage(localId) {
@@ -502,7 +503,7 @@ private final class AyuGramChatStreamSession {
                         subscriber.putCompletion()
                     } else {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: {
-                            if !disposable.isDisposed {
+                            if !stopped.with({ $0 }) {
                                 check()
                             }
                         })
@@ -510,7 +511,10 @@ private final class AyuGramChatStreamSession {
                 }))
             }
             check()
-            return disposable
+            return ActionDisposable {
+                let _ = stopped.swap(true)
+                disposable.dispose()
+            }
         }
         self.resolveDisposable.set((poll |> deliverOnMainQueue).startStrict(next: { [weak self] cloudId in
             guard let self, let cloudId else {

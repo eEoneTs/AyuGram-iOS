@@ -18,7 +18,6 @@ import AnimatedCountLabelNode
 import GlassBackgroundComponent
 import ComponentDisplayAdapters
 import StarsParticleEffect
-import SGSimpleSettings
 
 private final class EffectBadgeView: UIView {
     private let context: AccountContext
@@ -455,8 +454,7 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
             })?.withRenderingMode(.alwaysTemplate)
         }
         if let image = self.stopButtonIcon.image {
-            let ayuStreaming = interfaceState.chatLocation.peerId.map { AyuGramAIStreamRegistry.shared.isStreaming(peerId: $0.toInt64()) } ?? false
-            self.stopButtonIcon.tintColor = ayuStreaming ? interfaceState.theme.chat.inputPanel.actionControlFillColor : interfaceState.theme.chat.inputPanel.panelControlColor
+            self.stopButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
             // This icon carries a scale transform: ChatTextInputPanelNode cross-fades it against the
             // mic button by scaling between 0.001 and 1.0. `frame` is a DERIVED property — UIKit
             // computes it from bounds, position, anchorPoint and transform — so writing it back while

@@ -255,6 +255,19 @@ private func ayuShowStreamToast(context: AccountContext, text: String) {
     }
 }
 
+private func ayuGramEditDone(_ signal: Signal<RequestEditMessageResult, RequestEditMessageError>) -> Signal<Bool, RequestEditMessageError> {
+    return signal
+    |> mapToSignal { result -> Signal<Bool, RequestEditMessageError> in
+        switch result {
+        case .progress:
+            return .complete()
+        case let .done(value):
+            return .single(value)
+        }
+    }
+    |> take(1)
+}
+
 private final class AyuGramChatStreamSession {
     private static var active: [ObjectIdentifier: AyuGramChatStreamSession] = [:]
 
@@ -534,7 +547,8 @@ private final class AyuGramChatStreamSession {
             return
         }
         let now = CACurrentMediaTime()
-        let waitUntil = max(self.lastEditTime + 1.2, self.floodWaitUntil)
+        let editInterval: CFTimeInterval = self.peerId.namespace == Namespaces.Peer.CloudUser ? 1.2 : 2.5
+        let waitUntil = max(self.lastEditTime + editInterval, self.floodWaitUntil)
         let delay = max(0.0, waitUntil - now)
         self.flushTimer?.invalidate()
         self.flushTimer = Foundation.Timer.scheduledTimer(withTimeInterval: delay, repeats: false, block: { [weak self] _ in
@@ -563,14 +577,14 @@ private final class AyuGramChatStreamSession {
         }
         self.isEditing = true
         self.lastEditTime = CACurrentMediaTime()
-        self.editDisposable.set((self.context.engine.messages.requestEditMessage(
+        self.editDisposable.set((ayuGramEditDone(self.context.engine.messages.requestEditMessage(
             messageId: messageId,
             text: displayText,
             media: .keep,
             entities: nil,
             richText: nil,
             inlineStickers: [:]
-        )
+        ))
         |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
             guard let self else {
                 return
@@ -607,14 +621,14 @@ private final class AyuGramChatStreamSession {
         let entities = parsed.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: parsed.entities)
         self.isEditing = true
         self.lastEditTime = CACurrentMediaTime()
-        self.editDisposable.set((self.context.engine.messages.requestEditMessage(
+        self.editDisposable.set((ayuGramEditDone(self.context.engine.messages.requestEditMessage(
             messageId: messageId,
             text: parsed.text,
             media: .keep,
             entities: entities,
             richText: nil,
             inlineStickers: [:]
-        )
+        ))
         |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
             guard let self else {
                 return
@@ -680,14 +694,14 @@ private final class AyuGramChatStreamSession {
         let extraParts = Array(parts.dropFirst())
 
         self.isEditing = true
-        self.editDisposable.set((self.context.engine.messages.requestEditMessage(
+        self.editDisposable.set((ayuGramEditDone(self.context.engine.messages.requestEditMessage(
             messageId: messageId,
             text: parsedFirst.text,
             media: .keep,
             entities: firstEntities,
             richText: nil,
             inlineStickers: [:]
-        )
+        ))
         |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
             guard let self else {
                 return

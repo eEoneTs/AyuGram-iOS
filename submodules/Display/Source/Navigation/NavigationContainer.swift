@@ -344,7 +344,9 @@ public final class NavigationContainer: ASDisplayNode, ASGestureRecognizerDelega
                 self.scheduleSwipeStatusBarStyle(timeline: timeline, top: topController, beneath: bottomController)
             }
         }, style: style)
-        bottomController.displayNode.recursivelyEnsureDisplaySynchronously(true)
+        if !AyuGramRenderGate.isSuspended {
+            bottomController.displayNode.recursivelyEnsureDisplaySynchronously(true)
+        }
         let transition = TopTransition(type: .pop, previous: Child(value: bottomController, layout: layout), destination: self.state.top ?? Child(value: topController, layout: layout), coordinator: navigationTransitionCoordinator)
         self.state.transition = transition
 
@@ -905,7 +907,9 @@ public final class NavigationContainer: ASDisplayNode, ASGestureRecognizerDelega
                 toValue.value.setIgnoreAppearanceMethodInvocations(true)
                 self.addSubnode(toValue.value.displayNode)
                 toValue.value.setIgnoreAppearanceMethodInvocations(false)
-                toValue.value.displayNode.recursivelyEnsureDisplaySynchronously(true)
+                if !AyuGramRenderGate.isSuspended {
+                    toValue.value.displayNode.recursivelyEnsureDisplaySynchronously(true)
+                }
                 toValue.value.viewDidAppear(false)
             }
             if let lingering = self.lingeringNavigationBarTransitionLayer {

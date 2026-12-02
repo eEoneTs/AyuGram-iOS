@@ -347,7 +347,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             }
             currentController.didMove(toParent: self)
 
-            currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)
+            if !AyuGramRenderGate.isSuspended {
+                currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)
+            }
             self.statusBar.statusBarStyle = currentController.statusBar.statusBarStyle
 
             currentController.tabBarSearchStateUpdated = { [weak self] transition in

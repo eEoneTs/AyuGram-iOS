@@ -1614,6 +1614,11 @@ async function testProfiles() {
     assert.deepEqual(styled.style, { accent: 'ff00aa', plate: '101010', opacity: 0.4, list: 'media', avatar: 1.6, title: 0.7, blur: 0.5 }, 'A profile style is normalized and clamped');
     assert.equal((await put('1201', { style: { accent: 'red' } })).status, 400, 'Bad colors are refused');
     assert.equal((await put('1201', { style: { evil: 1 } })).status, 400, 'Unknown style keys are refused');
+    const designed = await (await put('1201', { style: { accent: 'ff00aa', layout: { avatar: { x: 0.9, y: -0.2, s: 4, a: 0.5 }, title: { h: true }, music: { x: 0, y: 0, s: 1, a: 1 } } } })).json();
+    assert.deepEqual(designed.style.layout, { avatar: { x: 0.6, y: -0.2, s: 2.5, a: 0.5, h: false }, title: { x: 0, y: 0, s: 1, a: 1, h: true } }, 'A designer layout is clamped and untouched elements are dropped');
+    assert.equal((await put('1201', { style: { layout: { buttons: { x: 0.1 } } } })).status, 400, 'Unknown layout elements are refused');
+    assert.equal((await (await read('1201')).json()).items[0].style.layout.title.h, true, 'Everyone sees the layout');
+    await put('1201', { style: { accent: 'FF00AA', plate: '101010', opacity: 0.4, list: 'media', avatar: 3, title: 0.7, blur: 0.5 } });
     const listSlot = await (await call('/profile/background?slot=list', { method: 'PUT', headers: { ...auth('1201'), 'content-type': 'image/png', 'content-length': String(png(40, 40).length) }, body: png(40, 40) })).json();
     assert.ok(listSlot.listBackground && listSlot.listBackground.url.endsWith('.png'), 'A second background goes under the plates');
     assert.equal(listSlot.background, null, 'and leaves the main slot alone');

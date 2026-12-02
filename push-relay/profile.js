@@ -181,7 +181,31 @@ export function cleanBrightness(value) {
 }
 
 const STYLE_LIST = new Set(['none', 'extend', 'media']);
-const STYLE_DEFAULT = { accent: null, plate: null, opacity: 0.55, list: 'none', avatar: 1, title: 1, blur: 0 };
+const STYLE_DEFAULT = { accent: null, plate: null, opacity: 0.55, list: 'none', avatar: 1, title: 1, blur: 0, layout: null };
+const LAYOUT_ELEMENTS = new Set(['avatar', 'title', 'status', 'server', 'balance', 'music', 'bubbles']);
+
+function layoutOf(source) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    return null;
+  }
+  const result = {};
+  for (const [key, raw] of Object.entries(source)) {
+    if (!LAYOUT_ELEMENTS.has(key) || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      continue;
+    }
+    const item = {
+      x: styleNumber(raw.x, -0.6, 0.6, 0),
+      y: styleNumber(raw.y, -1.2, 1.2, 0),
+      s: styleNumber(raw.s, 0.3, 2.5, 1),
+      a: styleNumber(raw.a, 0, 1, 1),
+      h: raw.h === true,
+    };
+    if (item.x !== 0 || item.y !== 0 || item.s !== 1 || item.a !== 1 || item.h) {
+      result[key] = item;
+    }
+  }
+  return Object.keys(result).length ? result : null;
+}
 
 function styleNumber(value, min, max, fallback) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -212,6 +236,11 @@ export function cleanStyle(value) {
   if (value.list !== undefined && !STYLE_LIST.has(value.list)) {
     return { error: 'bad_style' };
   }
+  if (value.layout !== undefined && value.layout !== null) {
+    if (typeof value.layout !== 'object' || Array.isArray(value.layout) || Object.keys(value.layout).some((key) => !LAYOUT_ELEMENTS.has(key))) {
+      return { error: 'bad_style' };
+    }
+  }
   return { value: styleOf(value) };
 }
 
@@ -228,7 +257,11 @@ function styleOf(source) {
     title: styleNumber(source.title, 0.5, 1.5, 1),
     blur: styleNumber(source.blur, 0, 1, 0),
   };
-  const plain = !style.accent && !style.plate && style.opacity === STYLE_DEFAULT.opacity && style.list === 'none' && style.avatar === 1 && style.title === 1 && style.blur === 0;
+  const layout = layoutOf(source.layout);
+  if (layout) {
+    style.layout = layout;
+  }
+  const plain = !style.accent && !style.plate && style.opacity === STYLE_DEFAULT.opacity && style.list === 'none' && style.avatar === 1 && style.title === 1 && style.blur === 0 && !layout;
   return plain ? null : style;
 }
 

@@ -1596,6 +1596,7 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private let context: AccountContext
     private var presentationData: PresentationData
     private let presentController: (ViewController) -> Void
+    private let pushController: (ViewController) -> Void
     private let presentNative: (UIViewController) -> Void
     private let titleUpdated: (String?) -> Void
     private var targetChatPeer: (id: EnginePeer.Id, title: String)?
@@ -1645,10 +1646,11 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private var recordingFile: URL?
     private var validLayout: (ContainerViewLayout, CGFloat)?
 
-    init(context: AccountContext, presentationData: PresentationData, presentController: @escaping (ViewController) -> Void, presentNative: @escaping (UIViewController) -> Void, titleUpdated: @escaping (String?) -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, presentController: @escaping (ViewController) -> Void, pushController: @escaping (ViewController) -> Void, presentNative: @escaping (UIViewController) -> Void, titleUpdated: @escaping (String?) -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.presentController = presentController
+        self.pushController = pushController
         self.presentNative = presentNative
         self.titleUpdated = titleUpdated
         self.drawer = AyuGramAssistantDrawer(theme: presentationData.theme, locale: presentationData.strings.baseLanguageCode)
@@ -2038,21 +2040,21 @@ private final class AyuGramAssistantNode: ASDisplayNode, UITableViewDataSource, 
     private func openPeerPicker(completion: @escaping (EnginePeer.Id, String) -> Void) {
         let controller = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
             context: self.context,
-            filter: [.onlyWriteable, .excludeDisabled],
+            filter: [.onlyWriteable, .excludeDisabled, .excludeSecretChats],
             hasChatListSelector: true,
             hasContactSelector: true,
             hasGlobalSearch: true,
             title: i18n("Ayu.AISendToChat", self.locale),
             attemptSelection: nil,
-            createNewGroup: nil,
-            pretendPresentedInModal: true
+            createNewGroup: nil
         ))
         controller.peerSelected = { [weak controller] peer, _ in
             let title = peer.compactDisplayTitle
             controller?.dismiss()
             completion(peer.id, title)
         }
-        self.presentController(controller)
+        controller.navigationItem.leftBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Cancel, style: .plain, target: controller, action: Selector(("cancelPressed")))
+        self.pushController(controller)
     }
 
     private func trackChatStream(_ stream: AyuGramAIStream) {
@@ -2583,6 +2585,8 @@ private final class AyuGramAssistantController: ViewController {
         let context = self.context
         self.displayNode = AyuGramAssistantNode(context: context, presentationData: self.presentationData, presentController: { [weak self] controller in
             self?.present(controller, in: .window(.root))
+        }, pushController: { [weak self] controller in
+            (self?.navigationController as? NavigationController)?.pushViewController(controller)
         }, presentNative: { controller in
             context.sharedContext.mainWindow?.presentNative(controller)
         }, titleUpdated: { [weak self] title in

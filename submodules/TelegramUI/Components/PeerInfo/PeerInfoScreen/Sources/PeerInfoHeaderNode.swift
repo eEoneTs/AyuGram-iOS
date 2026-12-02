@@ -48,6 +48,9 @@ import MarqueeComponent
 import EdgeEffect
 import AyuGramProfileExtras
 import PeerInfoData
+import ProfileScreen
+import ProfileMotion
+import ProfileModel
 
 final class PeerInfoHeaderRegularContentNode: SparseNode {
     /// VoiceOver: the action buttons' container spans the header from its top, so the frame sort would read the buttons
@@ -150,7 +153,17 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     private let ayuExpandedOwnerBadge = UIImageView(image: ayuGramOwnerBadgeImage())
     private var ayuBadgeKind: String?
     private var ayuBadgeName = ""
-    private var ayuBubblesView: AyuGramProfileBubblesView?
+    private let ayuOrbitsMotion = ProfileMotion(reduceMotion: {
+        return UIAccessibility.isReduceMotionEnabled
+    })
+    private var ayuOrbitsDriver: ProfileMotionDriver?
+    private var ayuOrbits: ProfileGiftOrbitsView?
+    private var ayuOrbitItems: [String: AyuGramProfileBubblesView.Item] = [:]
+    private let ayuOrbitIntro: ProfileOrbitIntro = {
+        var intro = ProfileOrbitIntro()
+        intro.land()
+        return intro
+    }()
     private var ayuBubblesHaloView: AyuGramProfileBubblesHaloView?
     private var ayuMediaView: AyuGramProfileMediaView?
     let ayuBackdropView: UIView = {
@@ -170,7 +183,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
     private var ayuSoundButton: UIButton?
     private var ayuSoundMuted = true
-    private var ayuSpinRecognizer: AyuGramOrbitPanGestureRecognizer?
+    private var ayuSpinRecognizer: ProfileGiftOrbitsGestureRecognizer?
     private let ayuExtrasDisposable = MetaDisposable()
     private var ayuExtrasPeerId: EnginePeer.Id?
     private var ayuExtrasGiftsContextId: ObjectIdentifier?
@@ -3240,13 +3253,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         if ayuBubblesActive {
-            let bubblesView: AyuGramProfileBubblesView
-            if let current = self.ayuBubblesView {
-                bubblesView = current
+            let orbits: ProfileGiftOrbitsView
+            if let current = self.ayuOrbits {
+                orbits = current
             } else {
-                bubblesView = AyuGramProfileBubblesView(context: self.context)
-                bubblesView.action = { [weak self] item in
-                    guard let self, case let .unique(uniqueGift) = item.gift.gift else {
+                let driver = ProfileMotionDriver(motion: self.ayuOrbitsMotion)
+                self.ayuOrbitsDriver = driver
+                orbits = ProfileGiftOrbitsView(context: self.context, motion: self.ayuOrbitsMotion)
+                orbits.onTap = { [weak self] id in
+                    guard let self, let item = self.ayuOrbitItems[id], case let .unique(uniqueGift) = item.gift.gift else {
                         return
                     }
                     if item.isFake {
@@ -3255,49 +3270,82 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                         self.openUniqueGift?(self.view, uniqueGift.slug)
                     }
                 }
-                bubblesView.alpha = 0.0
-                bubblesView.backView.alpha = 0.0
-                self.ayuBubblesView = bubblesView
-                self.view.insertSubview(bubblesView.backView, belowSubview: self.regularContentNode.view)
-                self.view.insertSubview(bubblesView, aboveSubview: self.regularContentNode.view)
+                orbits.backContainer.alpha = 0.0
+                orbits.frontContainer.alpha = 0.0
+                self.ayuOrbits = orbits
+                self.view.insertSubview(orbits.backContainer, belowSubview: self.regularContentNode.view)
+                self.view.insertSubview(orbits.frontContainer, aboveSubview: self.regularContentNode.view)
             }
+            var orbitGifts: [ProfileGiftOrbitsView.Gift] = []
+            var orbitItems: [String: AyuGramProfileBubblesView.Item] = [:]
+            for item in ayuBubbleItems {
+                guard case let .unique(uniqueGift) = item.gift.gift else {
+                    continue
+                }
+                var model: TelegramMediaFile?
+                var pattern: TelegramMediaFile?
+                var color = UIColor.white
+                for attribute in uniqueGift.attributes {
+                    switch attribute {
+                    case let .model(_, file, _, _):
+                        model = file
+                    case let .pattern(_, file, _):
+                        pattern = file
+                    case let .backdrop(_, _, innerColor, _, _, _, _):
+                        color = UIColor(rgb: UInt32(bitPattern: innerColor))
+                    default:
+                        break
+                    }
+                }
+                guard let model else {
+                    continue
+                }
+                orbitItems[item.id] = item
+                orbitGifts.append(ProfileGiftOrbitsView.Gift(id: item.id, title: uniqueGift.title, number: uniqueGift.number, model: model, pattern: pattern, color: color))
+            }
+            self.ayuOrbitItems = orbitItems
             let bubbleAvatarDiameter = max(1.0, avatarSize * avatarScale)
             let bubbleAvatarCenter = apparentAvatarFrame.center
             let bubbleStoryCount = self.avatarListNode.avatarContainerNode.avatarNode.storyStats?.totalCount ?? 0
             let bubblesFrame = CGRect(origin: CGPoint(), size: CGSize(width: width, height: max(1.0, apparentBackgroundHeight)))
-            if bubblesView.frame != bubblesFrame {
-                bubblesView.frame = bubblesFrame
+            if orbits.backContainer.frame != bubblesFrame {
+                orbits.backContainer.frame = bubblesFrame
             }
-            if bubblesView.backView.frame != bubblesFrame {
-                bubblesView.backView.frame = bubblesFrame
+            if orbits.frontContainer.frame != bubblesFrame {
+                orbits.frontContainer.frame = bubblesFrame
             }
-            bubblesView.fakeLabel = i18n("Ayu.FakeNft.Title", presentationData.strings.baseLanguageCode)
-            if let profileColor = peer?.effectiveProfileColor {
-                bubblesView.accentColor = self.context.peerNameColors.getProfile(profileColor, dark: presentationData.theme.overallDarkAppearance).main
-            } else {
-                bubblesView.accentColor = presentationData.theme.list.itemAccentColor
-            }
-            bubblesView.update(items: ayuBubbleItems, layout: AyuGramProfileBubblesView.Layout(
-                size: bubblesFrame.size,
-                avatarCenter: bubbleAvatarCenter,
-                avatarDiameter: bubbleAvatarDiameter,
-                collapseFraction: max(0.0, min(1.0, titleCollapseFraction)),
-                isDark: presentationData.theme.overallDarkAppearance || hasCoverColor,
-                showsAvatarRim: bubbleStoryCount == 0 && !self.isAvatarExpanded
-            ))
+            let collapse = max(0.0, min(1.0, titleCollapseFraction))
+            let showsRim = bubbleStoryCount == 0 && !self.isAvatarExpanded
+            let inputs = ProfileGiftOrbitsView.Inputs(
+                center: bubbleAvatarCenter,
+                avatarRadius: bubbleAvatarDiameter * 0.5,
+                suckCenter: bubbleAvatarCenter,
+                bounds: bubblesFrame,
+                stretch: 0.0,
+                expand: self.isAvatarExpanded ? 1.0 : 0.0,
+                isHidden: false,
+                suction: collapse,
+                scroll: 0.0,
+                avatarCircle: showsRim ? CGRect(x: bubbleAvatarCenter.x - bubbleAvatarDiameter * 0.5, y: bubbleAvatarCenter.y - bubbleAvatarDiameter * 0.5, width: bubbleAvatarDiameter, height: bubbleAvatarDiameter) : nil,
+                glassSpots: []
+            )
+            orbits.spinArea = CGRect(x: 0.0, y: 0.0, width: bubblesFrame.width, height: min(bubblesFrame.height, bubbleAvatarCenter.y + bubbleAvatarDiameter * 0.5 + 60.0))
+            orbits.update(gifts: orbitGifts, intro: self.ayuOrbitIntro, inputs: inputs, dateTimeFormat: presentationData.dateTimeFormat)
             let bubblesAlpha: CGFloat = self.isAvatarExpanded ? 0.0 : backgroundBannerAlpha
-            navigationTransition.updateAlpha(layer: bubblesView.layer, alpha: bubblesAlpha)
-            navigationTransition.updateAlpha(layer: bubblesView.backView.layer, alpha: bubblesAlpha)
-            bubblesView.isActive = bubblesAlpha > 0.0
-        } else if let bubblesView = self.ayuBubblesView {
-            self.ayuBubblesView = nil
-            bubblesView.isActive = false
-            let backView = bubblesView.backView
+            navigationTransition.updateAlpha(layer: orbits.backContainer.layer, alpha: bubblesAlpha)
+            navigationTransition.updateAlpha(layer: orbits.frontContainer.layer, alpha: bubblesAlpha)
+            orbits.isPageVisible = bubblesAlpha > 0.0
+        } else if let orbits = self.ayuOrbits {
+            self.ayuOrbits = nil
+            self.ayuOrbitItems = [:]
+            orbits.isPageVisible = false
+            let backView = orbits.backContainer
+            let frontView = orbits.frontContainer
             ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut).updateAlpha(layer: backView.layer, alpha: 0.0, completion: { [weak backView] _ in
                 backView?.removeFromSuperview()
             })
-            ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut).updateAlpha(layer: bubblesView.layer, alpha: 0.0, completion: { [weak bubblesView] _ in
-                bubblesView?.removeFromSuperview()
+            ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut).updateAlpha(layer: frontView.layer, alpha: 0.0, completion: { [weak frontView] _ in
+                frontView?.removeFromSuperview()
             })
         }
         
@@ -3690,8 +3738,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
             self.ayuDesignerSetAlpha(view.layer, factor: 1.0 + (target - 1.0) * factor)
         }
-        if let view = self.ayuBubblesView {
-            self.ayuDesignerApply(layer: view.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
+        if let orbits = self.ayuOrbits {
+            self.ayuDesignerApply(layer: orbits.backContainer.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
+            self.ayuDesignerApply(layer: orbits.frontContainer.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
         }
         if let view = self.ayuBubblesHaloView {
             self.ayuDesignerApply(layer: view.layer, item: item("bubbles"), width: width, factor: factor, designing: designing)
@@ -3722,7 +3771,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let view = self.music?.view, view.superview != nil {
                 add("music", view.convert(view.bounds, to: self.view))
             }
-            if let view = self.ayuBubblesView, view.superview != nil {
+            if let view = self.ayuOrbits?.frontContainer, view.superview != nil {
                 add("bubbles", view.convert(view.bounds, to: self.view))
             }
             self.ayuDesignerFrames = frames
@@ -4000,10 +4049,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             return result
         }
         
-        if result == self.view || result == self.regularContentNode.view, let bubblesView = self.ayuBubblesView, bubblesView.superview != nil, bubblesView.backBubbleContains(self.view.convert(point, to: bubblesView)) {
-            return bubblesView
-        }
-        
         if result == self.view || result == self.regularContentNode.view || result == self.editingContentNode.view {
             return nil
         }
@@ -4011,52 +4056,53 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         return result
     }
     
+    private func ayuOrbitsAcceptTouches() -> Bool {
+        return self.ayuOrbits?.frontContainer.superview != nil && !self.isAvatarExpanded && !self.isSearching && !(self.state?.isEditing ?? false) && self.customNavigationContentNode == nil
+    }
+
     func ayuSpinBandContains(_ point: CGPoint) -> Bool {
-        guard let bubblesView = self.ayuBubblesView, bubblesView.superview != nil, !self.isAvatarExpanded, !self.isSearching, !(self.state?.isEditing ?? false), self.customNavigationContentNode == nil else {
+        guard let orbits = self.ayuOrbits, self.ayuOrbitsAcceptTouches() else {
             return false
         }
-        return bubblesView.spinBandContains(self.view.convert(point, to: bubblesView))
+        let local = self.view.convert(point, to: orbits.frontContainer)
+        return orbits.canGrab(at: local) || orbits.isInSpinArea(local)
     }
     
     func ayuInstallSpinGesture(on hostView: UIView) {
         if self.ayuSpinRecognizer != nil {
             return
         }
-        let recognizer = AyuGramOrbitPanGestureRecognizer(bandTest: { [weak self, weak hostView] point in
-            guard let self, let hostView else {
+        let recognizer = ProfileGiftOrbitsGestureRecognizer(target: self, action: #selector(self.ayuHandleOrbitsGesture(_:)))
+        recognizer.canGrab = { [weak self, weak hostView] point in
+            guard let self, let hostView, let orbits = self.ayuOrbits, self.ayuOrbitsAcceptTouches() else {
                 return false
             }
-            return self.ayuSpinBandContains(hostView.convert(point, to: self.view))
-        }, isBlocked: { [weak self] in
-            guard let self, let bubblesView = self.ayuBubblesView else {
-                return true
+            return orbits.canGrab(at: hostView.convert(point, to: orbits.frontContainer))
+        }
+        recognizer.isInSpinArea = { [weak self, weak hostView] point in
+            guard let self, let hostView, let orbits = self.ayuOrbits, self.ayuOrbitsAcceptTouches() else {
+                return false
             }
-            return bubblesView.isInteracting
-        }, updated: { [weak self] recognizer in
-            self?.ayuHandleSpin(recognizer)
-        })
+            return orbits.isInSpinArea(hostView.convert(point, to: orbits.frontContainer))
+        }
         hostView.addGestureRecognizer(recognizer)
         self.ayuSpinRecognizer = recognizer
     }
     
-    private func ayuHandleSpin(_ recognizer: AyuGramOrbitPanGestureRecognizer) {
-        guard let bubblesView = self.ayuBubblesView else {
+    @objc private func ayuHandleOrbitsGesture(_ recognizer: ProfileGiftOrbitsGestureRecognizer) {
+        guard let orbits = self.ayuOrbits, let hostView = recognizer.view else {
             return
         }
         switch recognizer.state {
         case .began:
-            bubblesView.spinBegan()
-            let translation = recognizer.translation(in: recognizer.view)
-            recognizer.setTranslation(CGPoint(), in: recognizer.view)
-            bubblesView.spinChanged(translationX: translation.x)
+            orbits.beginTouch(at: hostView.convert(recognizer.startPoint, to: orbits.frontContainer))
+            orbits.moveTouch(translation: recognizer.translation)
         case .changed:
-            let translation = recognizer.translation(in: recognizer.view)
-            recognizer.setTranslation(CGPoint(), in: recognizer.view)
-            bubblesView.spinChanged(translationX: translation.x)
+            orbits.moveTouch(translation: recognizer.translation)
         case .ended:
-            bubblesView.spinEnded(velocityX: recognizer.velocity(in: recognizer.view).x)
+            orbits.endTouch(translation: recognizer.translation, velocity: recognizer.velocity)
         case .cancelled, .failed:
-            bubblesView.spinEnded(velocityX: 0.0)
+            orbits.cancelTouch()
         default:
             break
         }

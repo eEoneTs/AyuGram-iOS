@@ -17,9 +17,9 @@ let profileGiftsLogEnabled: Bool = ProcessInfo.processInfo.environment["TG_PROFI
 /// The gifts on orbits around the avatar (slice 8a, F §2.8): two containers, one under the header (the drops behind the
 /// avatar) and one over the page (those in front); each frame a drop goes to the one its depth calls for. The orbits step
 /// on the page's motion clock; the page feeds the avatar, the scroll, the pull, the photo and the gates.
-final class ProfileGiftOrbitsView {
+public final class ProfileGiftOrbitsView {
     /// A gift on the orbits: today's cover's (P §1.1, §1.3).
-    struct Gift: Equatable {
+    public struct Gift: Equatable {
         /// The collectible's slug.
         let id: String
         let title: String
@@ -29,13 +29,22 @@ final class ProfileGiftOrbitsView {
         /// The backdrop's inner colour.
         let color: UIColor
 
-        static func == (lhs: Gift, rhs: Gift) -> Bool {
+        public init(id: String, title: String, number: Int32, model: TelegramMediaFile, pattern: TelegramMediaFile?, color: UIColor) {
+            self.id = id
+            self.title = title
+            self.number = number
+            self.model = model
+            self.pattern = pattern
+            self.color = color
+        }
+
+        public static func == (lhs: Gift, rhs: Gift) -> Bool {
             return lhs.id == rhs.id && lhs.title == rhs.title && lhs.number == rhs.number && lhs.model.fileId == rhs.model.fileId && lhs.pattern?.fileId == rhs.pattern?.fileId && lhs.color == rhs.color
         }
     }
 
     /// The page's inputs, in the containers' coordinates (the screen's: the containers ride the scroll).
-    struct Inputs: Equatable {
+    public struct Inputs: Equatable {
         /// The avatar at rest: the orbits' centre.
         var center: CGPoint
         var avatarRadius: CGFloat
@@ -53,11 +62,30 @@ final class ProfileGiftOrbitsView {
         var avatarCircle: CGRect?
         /// The glass buttons the drops glint on (the action buttons), with their corner radii.
         var glassSpots: [GlassSpot]
+
+        public init(center: CGPoint, avatarRadius: CGFloat, suckCenter: CGPoint, bounds: CGRect, stretch: CGFloat, expand: CGFloat, isHidden: Bool, suction: CGFloat, scroll: CGFloat, avatarCircle: CGRect?, glassSpots: [GlassSpot]) {
+            self.center = center
+            self.avatarRadius = avatarRadius
+            self.suckCenter = suckCenter
+            self.bounds = bounds
+            self.stretch = stretch
+            self.expand = expand
+            self.isHidden = isHidden
+            self.suction = suction
+            self.scroll = scroll
+            self.avatarCircle = avatarCircle
+            self.glassSpots = glassSpots
+        }
     }
 
-    struct GlassSpot: Equatable {
+    public struct GlassSpot: Equatable {
         var rect: CGRect
         var corner: CGFloat
+
+        public init(rect: CGRect, corner: CGFloat) {
+            self.rect = rect
+            self.corner = corner
+        }
     }
 
     /// A drop's light this frame, for the rim and the glints.
@@ -71,19 +99,19 @@ final class ProfileGiftOrbitsView {
     }
 
     /// A container of drops: it renders nothing of its own and takes no touches (the page's recognizer does, Task 4).
-    final class ContainerView: UIView {
+    public final class ContainerView: UIView {
         var accessibilityProvider: (() -> [Any])?
 
-        override init(frame: CGRect) {
+        override public init(frame: CGRect) {
             super.init(frame: frame)
             self.isUserInteractionEnabled = false
         }
 
-        required init?(coder: NSCoder) {
+        required public init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
-        override var accessibilityElements: [Any]? {
+        override public var accessibilityElements: [Any]? {
             get {
                 return self.accessibilityProvider?()
             }
@@ -102,12 +130,12 @@ final class ProfileGiftOrbitsView {
         }
     }
 
-    let backContainer = ContainerView()
-    let frontContainer = ContainerView()
+    public let backContainer = ContainerView()
+    public let frontContainer = ContainerView()
     /// A drop's VoiceOver activation, and its tap.
-    var onTap: ((String) -> Void)?
+    public var onTap: ((String) -> Void)?
     /// Where a horizontal drag spins the rings (the header above the action buttons), in the containers' coordinates.
-    var spinArea = CGRect()
+    public var spinArea = CGRect()
     private let hapticFeedback = HapticFeedback()
     /// The gesture's touch is the orbits' current one: a touch the page cancelled starts nothing until the next gesture.
     private var isTouching = false
@@ -146,7 +174,7 @@ final class ProfileGiftOrbitsView {
     private var moments: [ProfileOrbitMoment] = []
     private var dateTimeFormat: PresentationDateTimeFormat?
     /// The page is on screen and the app is active: the orbits move only then.
-    var isPageVisible = true {
+    public var isPageVisible = true {
         didSet {
             if self.isPageVisible != oldValue && self.isPageVisible {
                 self.wakeTicker()
@@ -181,7 +209,7 @@ final class ProfileGiftOrbitsView {
         self.wakeTicker()
     }
 
-    init(context: AccountContext, motion: ProfileMotion) {
+    public init(context: AccountContext, motion: ProfileMotion) {
         self.context = context
         self.motion = motion
         self.orbit.cruise = UIAccessibility.isReduceMotionEnabled ? 0.0 : 0.35
@@ -228,7 +256,7 @@ final class ProfileGiftOrbitsView {
 
     /// The gifts, whether they may join their orbit yet (`intro`), and the page's inputs this pass. The drops are laid out
     /// at once (without a step when the clock is still).
-    func update(gifts: [Gift], intro: ProfileOrbitIntro, inputs: Inputs, dateTimeFormat: PresentationDateTimeFormat) {
+    public func update(gifts: [Gift], intro: ProfileOrbitIntro, inputs: Inputs, dateTimeFormat: PresentationDateTimeFormat) {
         // One transaction for the whole update. The hand-off removes the bake's keyframes, which leaves the drops' models
         // parked at the bake's end (half a second further round), and the live layout then writes where they are. In a
         // turn with no transaction open yet (the landing's timer), the first explicit transaction is the outermost one
@@ -1092,18 +1120,18 @@ final class ProfileGiftOrbitsView {
     // MARK: - The finger (F §4.3)
 
     /// A drop is under the point, and the drops take touches now.
-    func canGrab(at point: CGPoint) -> Bool {
+    public func canGrab(at point: CGPoint) -> Bool {
         guard self.gates.isInteractive, self.shownFade > 0.99 else {
             return false
         }
         return self.orbit.hitTest(point) != nil
     }
 
-    func isInSpinArea(_ point: CGPoint) -> Bool {
+    public func isInSpinArea(_ point: CGPoint) -> Bool {
         return self.gates.isInteractive && self.shownFade > 0.99 && !self.gifts.isEmpty && self.spinArea.contains(point)
     }
 
-    func beginTouch(at point: CGPoint) {
+    public func beginTouch(at point: CGPoint) {
         if let dropBake = self.dropBake, !dropBake.isOpen {
             // The keyframes' removal and the live layout commit together (the gifts' review I2): in a touch's turn no
             // transaction is open, so `endMotion`'s own would commit alone and show the drops' models, parked at the
@@ -1120,14 +1148,14 @@ final class ProfileGiftOrbitsView {
         self.wakeTicker()
     }
 
-    func moveTouch(translation: CGSize) {
+    public func moveTouch(translation: CGSize) {
         guard self.isTouching, self.orbit.hasTouch else {
             return
         }
         _ = self.orbit.drag(translation: translation, from: self.touchStart, now: self.time)
     }
 
-    func endTouch(translation: CGSize, velocity: CGSize) {
+    public func endTouch(translation: CGSize, velocity: CGSize) {
         guard self.isTouching, self.orbit.hasTouch else {
             self.isTouching = false
             return
@@ -1137,7 +1165,7 @@ final class ProfileGiftOrbitsView {
         self.wakeTicker()
     }
 
-    func cancelTouch() {
+    public func cancelTouch() {
         self.isTouching = false
         self.orbit.cancelTouch()
         self.wakeTicker()

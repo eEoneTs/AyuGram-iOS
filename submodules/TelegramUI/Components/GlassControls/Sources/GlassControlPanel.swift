@@ -207,8 +207,8 @@ public final class GlassControlPanelComponent: Component {
                         items: leftItem.items,
                         minWidth: leftItem.minWidth ?? availableSize.height,
                         textHorizontalInset: leftItem.textHorizontalInset,
-                        glassBlurRadius: component.glassBlurRadius,
-                        legacyPlain: component.legacyPlain
+                        legacyPlain: component.legacyPlain,
+                        glassBlurRadius: component.glassBlurRadius
                     )),
                     environment: {},
                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
@@ -277,8 +277,8 @@ public final class GlassControlPanelComponent: Component {
                         items: rightItem.items,
                         minWidth: rightItem.minWidth ?? availableSize.height,
                         textHorizontalInset: rightItem.textHorizontalInset,
-                        glassBlurRadius: component.glassBlurRadius,
-                        legacyPlain: component.legacyPlain
+                        legacyPlain: component.legacyPlain,
+                        glassBlurRadius: component.glassBlurRadius
                     )),
                     environment: {},
                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
@@ -364,8 +364,8 @@ public final class GlassControlPanelComponent: Component {
                         items: centralItem.items,
                         minWidth: centralItem.minWidth ?? (centralItem.keepWide ? 165.0 : availableSize.height),
                         textHorizontalInset: centralItem.textHorizontalInset,
-                        glassBlurRadius: component.glassBlurRadius,
-                        legacyPlain: component.legacyPlain
+                        legacyPlain: component.legacyPlain,
+                        glassBlurRadius: component.glassBlurRadius
                     )),
                     environment: {},
                     containerSize: maxCentralItemSize

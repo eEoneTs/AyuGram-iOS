@@ -284,7 +284,17 @@ private final class AyuGramLocationKeepAlive: NSObject, CLLocationManagerDelegat
     }
 
     private func apply() {
-        let shouldRun = self.isEnabled && (self.isWanted || self.isResigning) && self.isAvailable
+        if !self.isEnabled {
+            self.isRunning = false
+            if let manager = self.manager {
+                manager.stopUpdatingLocation()
+                manager.allowsBackgroundLocationUpdates = false
+                manager.delegate = nil
+                self.manager = nil
+            }
+            return
+        }
+        let shouldRun = (self.isWanted || self.isResigning) && self.isAvailable
         if shouldRun == self.isRunning {
             return
         }

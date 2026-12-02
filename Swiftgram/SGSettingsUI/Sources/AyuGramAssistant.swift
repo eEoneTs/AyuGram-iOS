@@ -1414,19 +1414,30 @@ private final class AyuGramAssistantCell: UITableViewCell {
 
 private final class AyuGramAssistantChatCell: UITableViewCell {
     private let title = UILabel()
+    private let subtitle = UILabel()
     private let plate = UIView()
+    private let iconPlate = UIView()
+    private let icon = UIImageView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
 
         self.backgroundColor = .clear
         self.selectionStyle = .none
-        self.plate.layer.cornerRadius = 10.0
+        self.plate.layer.cornerRadius = 14.0
         self.plate.layer.cornerCurve = .continuous
-        self.title.font = UIFont.systemFont(ofSize: 16.0)
+        self.iconPlate.layer.cornerRadius = 17.0
+        self.iconPlate.layer.cornerCurve = .continuous
+        self.icon.contentMode = .center
+        self.title.font = UIFont.systemFont(ofSize: 15.5, weight: .semibold)
         self.title.lineBreakMode = .byTruncatingTail
+        self.subtitle.font = UIFont.systemFont(ofSize: 13.0)
+        self.subtitle.lineBreakMode = .byTruncatingTail
         self.contentView.addSubview(self.plate)
+        self.contentView.addSubview(self.iconPlate)
+        self.iconPlate.addSubview(self.icon)
         self.contentView.addSubview(self.title)
+        self.contentView.addSubview(self.subtitle)
     }
 
     required init?(coder: NSCoder) {
@@ -1437,27 +1448,57 @@ private final class AyuGramAssistantChatCell: UITableViewCell {
         super.layoutSubviews()
 
         let bounds = self.contentView.bounds
-        self.plate.frame = bounds.insetBy(dx: 8.0, dy: 2.0)
-        self.title.frame = bounds.insetBy(dx: 20.0, dy: 2.0)
+        self.plate.frame = bounds.insetBy(dx: 10.0, dy: 2.0)
+        self.iconPlate.frame = CGRect(x: 20.0, y: floor((bounds.height - 34.0) / 2.0), width: 34.0, height: 34.0)
+        self.icon.frame = self.iconPlate.bounds
+        let textX: CGFloat = 64.0
+        let textWidth = max(0.0, bounds.width - textX - 20.0)
+        if self.subtitle.text?.isEmpty ?? true {
+            self.title.frame = CGRect(x: textX, y: floor((bounds.height - 20.0) / 2.0), width: textWidth, height: 20.0)
+            self.subtitle.frame = CGRect()
+        } else {
+            self.title.frame = CGRect(x: textX, y: floor(bounds.height / 2.0) - 19.0, width: textWidth, height: 20.0)
+            self.subtitle.frame = CGRect(x: textX, y: floor(bounds.height / 2.0) + 1.0, width: textWidth, height: 17.0)
+        }
     }
 
-    func update(title: String, active: Bool, theme: PresentationTheme) {
+    func update(title: String, preview: String, active: Bool, theme: PresentationTheme) {
         self.title.text = title
+        self.subtitle.text = preview
         self.title.textColor = theme.list.itemPrimaryTextColor
-        self.plate.backgroundColor = active ? theme.list.itemAccentColor.withAlphaComponent(0.16) : .clear
+        self.subtitle.textColor = theme.list.itemSecondaryTextColor
+        let accent = theme.list.itemAccentColor
+        self.plate.backgroundColor = active ? accent.withAlphaComponent(0.16) : .clear
+        self.iconPlate.backgroundColor = accent.withAlphaComponent(active ? 0.28 : 0.14)
+        self.icon.tintColor = accent
+        self.icon.image = UIImage(systemName: active ? "sparkles" : "bubble.left.and.bubble.right.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))
+        self.setNeedsLayout()
+    }
+
+    override func setHighlighted(_ highlighted: Bool, animated: Bool) {
+        super.setHighlighted(highlighted, animated: animated)
+        UIView.animate(withDuration: highlighted ? 0.08 : 0.2, animations: {
+            self.contentView.transform = highlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+        })
     }
 }
 
 private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITableViewDelegate {
     private let dim = UIButton(type: .custom)
     private let panel = UIView()
+    private let blur = UIVisualEffectView(effect: nil)
+    private let tint = UIView()
+    private let edge = UIView()
     private let heading = UILabel()
-    private let newButton = UIButton(type: .system)
-    private let line = UIView()
+    private let counter = UILabel()
+    private let newButton = UIButton(type: .custom)
+    private let newIcon = UIImageView()
+    private let newTitle = UILabel()
     private let tableView = UITableView(frame: CGRect(), style: .plain)
     private var theme: PresentationTheme
     private var locale: String
     private var panelWidth: CGFloat = 0.0
+    private var sections: [(String, [AyuGramAssistantChat])] = []
     private(set) var isOpen = false
 
     var selected: ((AyuGramAssistantChat) -> Void)?
@@ -1471,28 +1512,58 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
         super.init(frame: CGRect())
 
         self.isHidden = true
-        self.dim.backgroundColor = UIColor(white: 0.0, alpha: 0.4)
+        self.dim.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
         self.dim.alpha = 0.0
         self.dim.addTarget(self, action: #selector(self.dimPressed), for: .touchUpInside)
         self.addSubview(self.dim)
 
-        self.heading.font = UIFont.systemFont(ofSize: 20.0, weight: .semibold)
-        self.newButton.titleLabel?.font = UIFont.systemFont(ofSize: 16.0, weight: .medium)
-        self.newButton.contentHorizontalAlignment = .leading
+        self.panel.layer.cornerRadius = 28.0
+        self.panel.layer.cornerCurve = .continuous
+        self.panel.layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        self.panel.layer.shadowColor = UIColor.black.cgColor
+        self.panel.layer.shadowOpacity = 0.35
+        self.panel.layer.shadowRadius = 24.0
+        self.panel.layer.shadowOffset = CGSize(width: 6.0, height: 0.0)
+        self.blur.layer.cornerRadius = 28.0
+        self.blur.layer.cornerCurve = .continuous
+        self.blur.layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        self.blur.clipsToBounds = true
+        self.blur.contentView.addSubview(self.tint)
+        self.panel.addSubview(self.blur)
+        self.edge.isUserInteractionEnabled = false
+        self.panel.addSubview(self.edge)
+
+        self.heading.font = UIFont.systemFont(ofSize: 30.0, weight: .bold)
+        self.counter.font = UIFont.systemFont(ofSize: 13.0, weight: .medium)
+
+        self.newButton.layer.cornerRadius = 16.0
+        self.newButton.layer.cornerCurve = .continuous
         self.newButton.addTarget(self, action: #selector(self.newPressed), for: .touchUpInside)
+        self.newButton.addTarget(self, action: #selector(self.newDown), for: [.touchDown, .touchDragEnter])
+        self.newButton.addTarget(self, action: #selector(self.newUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        self.newIcon.contentMode = .center
+        self.newIcon.isUserInteractionEnabled = false
+        self.newTitle.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
+        self.newTitle.isUserInteractionEnabled = false
+        self.newButton.addSubview(self.newIcon)
+        self.newButton.addSubview(self.newTitle)
 
         self.tableView.dataSource = self
         self.tableView.delegate = self
         self.tableView.separatorStyle = .none
-        self.tableView.rowHeight = 44.0
+        self.tableView.rowHeight = 60.0
+        self.tableView.sectionHeaderHeight = 34.0
         self.tableView.backgroundColor = .clear
+        self.tableView.showsVerticalScrollIndicator = false
+        if #available(iOS 15.0, *) {
+            self.tableView.sectionHeaderTopPadding = 0.0
+        }
         self.tableView.register(AyuGramAssistantChatCell.self, forCellReuseIdentifier: "chat")
 
-        self.panel.clipsToBounds = true
-        self.panel.addSubview(self.heading)
-        self.panel.addSubview(self.newButton)
-        self.panel.addSubview(self.line)
-        self.panel.addSubview(self.tableView)
+        self.blur.contentView.addSubview(self.heading)
+        self.blur.contentView.addSubview(self.counter)
+        self.blur.contentView.addSubview(self.newButton)
+        self.blur.contentView.addSubview(self.tableView)
         self.addSubview(self.panel)
 
         self.update(theme: theme, locale: locale)
@@ -1505,30 +1576,83 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     func update(theme: PresentationTheme, locale: String) {
         self.theme = theme
         self.locale = locale
-        self.panel.backgroundColor = theme.list.plainBackgroundColor
+        let dark = theme.overallDarkAppearance
+        self.blur.effect = UIBlurEffect(style: dark ? .systemThickMaterialDark : .systemThickMaterialLight)
+        self.tint.backgroundColor = theme.list.plainBackgroundColor.withAlphaComponent(dark ? 0.55 : 0.35)
+        self.edge.backgroundColor = (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.08)
         self.heading.textColor = theme.list.itemPrimaryTextColor
         self.heading.text = i18n("Ayu.AIChats", locale)
-        self.line.backgroundColor = theme.list.itemPlainSeparatorColor
-        self.newButton.tintColor = theme.list.itemAccentColor
-        self.newButton.setTitle("  " + i18n("Ayu.AINewChat", locale), for: .normal)
-        self.newButton.setImage(UIImage(systemName: "square.and.pencil", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .medium)), for: .normal)
-        self.tableView.reloadData()
+        self.counter.textColor = theme.list.itemSecondaryTextColor
+        let accent = theme.list.itemAccentColor
+        self.newButton.backgroundColor = accent
+        self.newIcon.tintColor = .white
+        self.newIcon.image = UIImage(systemName: "square.and.pencil", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16.0, weight: .semibold))
+        self.newTitle.textColor = .white
+        self.newTitle.text = i18n("Ayu.AINewChat", locale)
+        self.reload()
     }
 
     func reload() {
+        self.rebuildSections()
         self.tableView.reloadData()
+    }
+
+    private func rebuildSections() {
+        let chats = AyuGramAssistantStore.shared.chats
+        let calendar = Calendar.current
+        let language = Locale(identifier: self.locale)
+        let relative = DateFormatter()
+        relative.locale = language
+        relative.dateStyle = .medium
+        relative.timeStyle = .none
+        relative.doesRelativeDateFormatting = true
+        let month = DateFormatter()
+        month.locale = language
+        month.setLocalizedDateFormatFromTemplate("LLLL yyyy")
+        var result: [(String, [AyuGramAssistantChat])] = []
+        let now = Date()
+        for chat in chats {
+            let date = Date(timeIntervalSince1970: chat.updated)
+            let title: String
+            if calendar.isDateInToday(date) || calendar.isDateInYesterday(date) {
+                title = relative.string(from: date)
+            } else if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day, days < 7 {
+                let weekday = DateFormatter()
+                weekday.locale = language
+                weekday.setLocalizedDateFormatFromTemplate("EEEE")
+                title = weekday.string(from: date)
+            } else {
+                title = month.string(from: date)
+            }
+            let capitalized = title.prefix(1).uppercased() + title.dropFirst()
+            if let last = result.last, last.0 == capitalized {
+                result[result.count - 1].1.append(chat)
+            } else {
+                result.append((capitalized, [chat]))
+            }
+        }
+        self.sections = result
+        self.counter.text = chats.isEmpty ? "" : "\(chats.count)"
     }
 
     func layout(size: CGSize, left: CGFloat, bottom: CGFloat) {
         self.dim.frame = CGRect(origin: CGPoint(), size: size)
-        let width = min(320.0, floor(size.width * 0.82)) + left
+        let width = min(330.0, floor(size.width * 0.84)) + left
         self.panelWidth = width
-        self.panel.frame = CGRect(x: self.isOpen ? 0.0 : -width, y: 0.0, width: width, height: size.height)
-        self.heading.frame = CGRect(x: left + 20.0, y: 14.0, width: width - left - 40.0, height: 26.0)
-        self.newButton.frame = CGRect(x: left + 20.0, y: 52.0, width: width - left - 40.0, height: 44.0)
-        self.line.frame = CGRect(x: 0.0, y: 108.0, width: width, height: 1.0 / UIScreen.main.scale)
-        self.tableView.frame = CGRect(x: left, y: 109.0, width: width - left, height: max(0.0, size.height - 109.0))
-        self.tableView.contentInset = UIEdgeInsets(top: 6.0, left: 0.0, bottom: bottom + 6.0, right: 0.0)
+        self.panel.frame = CGRect(x: self.isOpen ? 0.0 : -width - 30.0, y: 0.0, width: width, height: size.height)
+        self.blur.frame = self.panel.bounds
+        self.tint.frame = self.blur.bounds
+        self.edge.frame = CGRect(x: width - 1.0 / UIScreen.main.scale, y: 28.0, width: 1.0 / UIScreen.main.scale, height: max(0.0, size.height - 56.0))
+        self.panel.layer.shadowPath = UIBezierPath(roundedRect: self.panel.bounds, cornerRadius: 28.0).cgPath
+        let inner = width - left
+        self.heading.frame = CGRect(x: left + 22.0, y: 16.0, width: inner - 90.0, height: 36.0)
+        self.counter.frame = CGRect(x: left + inner - 70.0, y: 26.0, width: 48.0, height: 18.0)
+        self.counter.textAlignment = .right
+        self.newButton.frame = CGRect(x: left + 16.0, y: 64.0, width: inner - 32.0, height: 50.0)
+        self.newIcon.frame = CGRect(x: 16.0, y: 0.0, width: 24.0, height: 50.0)
+        self.newTitle.frame = CGRect(x: 50.0, y: 0.0, width: inner - 32.0 - 66.0, height: 50.0)
+        self.tableView.frame = CGRect(x: left, y: 124.0, width: inner, height: max(0.0, size.height - 124.0))
+        self.tableView.contentInset = UIEdgeInsets(top: 4.0, left: 0.0, bottom: bottom + 10.0, right: 0.0)
     }
 
     func setOpen(_ open: Bool) {
@@ -1538,11 +1662,11 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
         self.isOpen = open
         if open {
             self.isHidden = false
-            self.tableView.reloadData()
+            self.reload()
         }
-        UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseOut, .beginFromCurrentState], animations: {
+        UIView.animate(withDuration: open ? 0.42 : 0.28, delay: 0.0, usingSpringWithDamping: open ? 0.86 : 1.0, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
             self.dim.alpha = open ? 1.0 : 0.0
-            self.panel.frame.origin.x = open ? 0.0 : -self.panelWidth
+            self.panel.frame.origin.x = open ? 0.0 : -self.panelWidth - 30.0
         }, completion: { _ in
             if !self.isOpen {
                 self.isHidden = true
@@ -1555,32 +1679,74 @@ private final class AyuGramAssistantDrawer: UIView, UITableViewDataSource, UITab
     }
 
     @objc private func newPressed() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         self.created?()
     }
 
+    @objc private func newDown() {
+        UIView.animate(withDuration: 0.08, animations: {
+            self.newButton.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+            self.newButton.alpha = 0.85
+        })
+    }
+
+    @objc private func newUp() {
+        UIView.animate(withDuration: 0.25, delay: 0.0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
+            self.newButton.transform = .identity
+            self.newButton.alpha = 1.0
+        }, completion: nil)
+    }
+
     private func chat(at indexPath: IndexPath) -> AyuGramAssistantChat? {
-        let chats = AyuGramAssistantStore.shared.chats
-        return indexPath.row < chats.count ? chats[indexPath.row] : nil
+        guard indexPath.section < self.sections.count else {
+            return nil
+        }
+        let items = self.sections[indexPath.section].1
+        return indexPath.row < items.count ? items[indexPath.row] : nil
     }
 
     private func name(_ chat: AyuGramAssistantChat) -> String {
         return chat.title.isEmpty ? i18n("Ayu.AINewChat", self.locale) : chat.title
     }
 
+    private func preview(_ chat: AyuGramAssistantChat) -> String {
+        guard let message = chat.messages.last(where: { !$0.text.isEmpty }) else {
+            return ""
+        }
+        let flat = message.text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(flat.prefix(120))
+    }
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        return self.sections.count
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return AyuGramAssistantStore.shared.chats.count
+        return section < self.sections.count ? self.sections[section].1.count : 0
+    }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let label = UILabel(frame: CGRect(x: 22.0, y: 10.0, width: tableView.bounds.width - 44.0, height: 18.0))
+        label.font = UIFont.systemFont(ofSize: 12.5, weight: .semibold)
+        label.textColor = self.theme.list.itemSecondaryTextColor
+        label.text = section < self.sections.count ? self.sections[section].0.uppercased() : ""
+        view.addSubview(label)
+        return view
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "chat", for: indexPath)
         if let cell = cell as? AyuGramAssistantChatCell, let chat = self.chat(at: indexPath) {
-            cell.update(title: self.name(chat), active: chat === AyuGramAssistantStore.shared.current, theme: self.theme)
+            cell.update(title: self.name(chat), preview: self.preview(chat), active: chat === AyuGramAssistantStore.shared.current, theme: self.theme)
         }
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         if let chat = self.chat(at: indexPath) {
+            UISelectionFeedbackGenerator().selectionChanged()
             self.selected?(chat)
         }
     }

@@ -56,6 +56,24 @@ private enum ChatListRecentEntryStableId: Hashable {
     case footer
 }
 
+private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry) -> Bool {
+    let hidden = AyuGramHiddenChats.shared
+    switch entry {
+    case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _):
+        return hidden.isHidden(peer.id.toInt64())
+    case let .globalPeer(peer, _, _, _, _, _, _, _, _, _, _):
+        return hidden.isHidden(peer.peer.id.toInt64())
+    case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _):
+        return hidden.isHidden(peer.id.toInt64())
+    case let .topic(peer, _, _, _, _, _):
+        return hidden.isHidden(peer.id.toInt64())
+    case let .message(message, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
+        return hidden.isHidden(message.id.peerId.toInt64())
+    default:
+        return false
+    }
+}
+
 private enum ChatListRecentEntry: Comparable, Identifiable {
     enum Section {
         case local
@@ -4036,6 +4054,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
                 }
 
+                if let entries = entriesAndFlags, !AyuGramHiddenChats.shared.hiddenPeerIds.isEmpty {
+                    entriesAndFlags = entries.filter { !ayuSearchEntryIsHidden($0) }
+                }
                 let previousEntries = previousSearchItems.swap(entriesAndFlags)
                 let previousQuery = previousSearchQuery.swap(currentQuery)
                 let newEntries = entriesAndFlags ?? []
@@ -4271,6 +4292,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         continue loop
                     }
                     if !doesPeerMatchFilter(peer: EnginePeer(peer), filter: peersFilter) {
+                        continue
+                    }
+                    if AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) {
                         continue
                     }
                     peerIds.insert(peer.id)

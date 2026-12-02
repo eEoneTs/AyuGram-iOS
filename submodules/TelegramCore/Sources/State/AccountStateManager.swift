@@ -1521,6 +1521,9 @@ func resolveNotificationSettings(list: [TelegramPeerNotificationSettings], defau
 }
 
 public func sgNotificationOverride(message: Message) -> SGNotificationOverride {
+    if AyuGramHiddenChats.shared.phraseId(for: message.id.peerId.toInt64()) != nil {
+        return .disabled
+    }
     var isPinned = false
     for media in message.media {
         if let action = media as? TelegramMediaAction, case .pinnedMessageUpdated = action.action {

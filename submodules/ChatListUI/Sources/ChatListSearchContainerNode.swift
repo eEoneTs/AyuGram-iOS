@@ -711,6 +711,13 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
     }
     
     override public func searchTextUpdated(text: String) {
+        if ayuGramCheckHiddenPhrase(context: self.context, text: text, present: { [weak self] controller in
+            self?.present?(controller, nil)
+        }, dismissSearch: { [weak self] in
+            self?.dismissSearch?()
+        }) {
+            return
+        }
         let searchQuery: String? = !text.isEmpty ? text : nil
 
         if !text.hasPrefix("#") && self.paneContainerNode.currentPaneKey == .publicPosts {

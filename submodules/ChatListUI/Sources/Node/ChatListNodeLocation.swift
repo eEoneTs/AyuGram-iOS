@@ -5,6 +5,7 @@ import SwiftSignalKit
 import Display
 import TelegramUIPreferences
 import AccountContext
+import SGSimpleSettings
 
 public enum ChatListNodeLocation: Equatable {
     case initial(count: Int, filter: ChatListFilter?)
@@ -106,6 +107,68 @@ private func chatListNodeViewUpdateWithCommunitySummaries(account: Account, upda
             isLoading: baseList.isLoading
         )
         return ChatListNodeViewUpdate(list: list, type: updatedType, scrollPosition: updatedScrollPosition)
+    }
+}
+
+private func ayuHiddenChatsState() -> Signal<Set<Int64>, NoError> {
+    return Signal { subscriber in
+        subscriber.putNext(AyuGramHiddenChats.shared.hiddenPeerIds)
+        let observer = NotificationCenter.default.addObserver(forName: AyuGramHiddenChats.didChangeNotification, object: nil, queue: nil, using: { _ in
+            subscriber.putNext(AyuGramHiddenChats.shared.hiddenPeerIds)
+        })
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+    |> distinctUntilChanged
+}
+
+private func ayuFilterHiddenChats(_ signal: Signal<ChatListNodeViewUpdate, NoError>) -> Signal<ChatListNodeViewUpdate, NoError> {
+    let lastUpdate = Atomic<ChatListNodeViewUpdate?>(value: nil)
+    let lastHidden = Atomic<Set<Int64>?>(value: nil)
+    return combineLatest(signal, ayuHiddenChatsState())
+    |> map { update, hidden -> ChatListNodeViewUpdate in
+        let previousUpdate = lastUpdate.swap(update)
+        let previousHidden = lastHidden.swap(hidden)
+        let onlyHiddenChanged = previousUpdate?.list === update.list && previousHidden != nil && previousHidden != hidden
+        if hidden.isEmpty && !onlyHiddenChanged {
+            return update
+        }
+        let isHiddenPeer: (EnginePeer.Id) -> Bool = { peerId in
+            return hidden.contains(peerId.toInt64())
+        }
+        let items = update.list.items.filter { item in
+            if case let .chatList(peerId) = item.id {
+                return !isHiddenPeer(peerId)
+            }
+            return true
+        }
+        let additionalItems = update.list.additionalItems.filter { item in
+            if case let .chatList(peerId) = item.item.id {
+                return !isHiddenPeer(peerId)
+            }
+            return true
+        }
+        let groupItems = update.list.groupItems.map { group -> EngineChatList.GroupItem in
+            let visible = group.items.filter { !isHiddenPeer($0.peer.peerId) }
+            var topMessage = group.topMessage
+            if let message = topMessage, isHiddenPeer(message.id.peerId) {
+                topMessage = nil
+            }
+            return EngineChatList.GroupItem(id: group.id, topMessage: topMessage, items: visible, unreadCount: group.unreadCount)
+        }
+        let list = EngineChatList(
+            items: items,
+            groupItems: groupItems,
+            additionalItems: additionalItems,
+            hasEarlier: update.list.hasEarlier,
+            hasLater: update.list.hasLater,
+            isLoading: update.list.isLoading
+        )
+        if onlyHiddenChanged {
+            return ChatListNodeViewUpdate(list: list, type: .Generic, scrollPosition: nil)
+        }
+        return ChatListNodeViewUpdate(list: list, type: update.type, scrollPosition: update.scrollPosition)
     }
 }
 
@@ -218,6 +281,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             |> mapToSignal { update -> Signal<ChatListNodeViewUpdate, NoError> in
                 return chatListNodeViewUpdateWithCommunitySummaries(account: account, update: update)
             }
+            |> ayuFilterHiddenChats
         case let .navigation(index, _):
             guard case let .chatList(index) = index else {
                 return .never()
@@ -237,6 +301,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             |> mapToSignal { update -> Signal<ChatListNodeViewUpdate, NoError> in
                 return chatListNodeViewUpdateWithCommunitySummaries(account: account, update: update)
             }
+            |> ayuFilterHiddenChats
         case let .scroll(index, sourceIndex, scrollPosition, animated, _):
             guard case let .chatList(index) = index else {
                 return .never()
@@ -260,6 +325,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             |> mapToSignal { update -> Signal<ChatListNodeViewUpdate, NoError> in
                 return chatListNodeViewUpdateWithCommunitySummaries(account: account, update: update)
             }
+            |> ayuFilterHiddenChats
         }
     case let .forum(peerId):
         let viewKey: PostboxViewKey = .messageHistoryThreadIndex(

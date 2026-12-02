@@ -28,7 +28,7 @@ private enum AyuScreenToggle: Equatable {
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks
+    case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
 }
 
 private enum AyuScreenTint: Equatable {
@@ -223,6 +223,7 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     let vulnerable = AyuGramLinkSafety.isVulnerableSystem
     entries.append(.toggle(id: 694, section: .security, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
     entries.append(.toggle(id: 695, section: .security, key: .sessionGuard, symbol: "person.badge.key.fill", tint: .orange, title: s("Ayu.Guard.Session"), subtitle: s("Ayu.Guard.SessionInfo"), value: AyuGramLinkSafety.sessionGuard, enabled: true))
+    entries.append(.link(id: 696, section: .security, link: .hiddenChats, symbol: "eye.slash.fill", tint: .gray, title: s("Ayu.Hidden.Title"), label: ""))
     entries.append(.toggle(id: 697, section: .security, key: .anonymousStats, symbol: "chart.bar.fill", tint: .indigo, title: s("Ayu.AnonymousStats"), subtitle: nil, value: extra.anonymousStats, enabled: true))
     entries.append(.footer(id: 698, section: .security, text: s("Ayu.AnonymousStatsInfo")))
 
@@ -289,8 +290,61 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     }
 }
 
+private func ayuHiddenSettingsToast(context: AccountContext, text: String, present: @escaping (ViewController) -> Void) {
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return true }))
+}
+
+func ayuGramHiddenChatsMenu(context: AccountContext, present: @escaping (ViewController) -> Void) {
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    let locale = presentationData.strings.baseLanguageCode
+    let hidden = AyuGramHiddenChats.shared
+    var actions: [TextAlertAction] = []
+    actions.append(TextAlertAction(type: .defaultAction, title: i18n("Ayu.Hidden.AddPhrase", locale), action: {
+        present(promptController(context: context, text: i18n("Ayu.Hidden.NewPhrase", locale), subtitle: i18n("Ayu.Hidden.NewPhraseInfo", locale), value: "", placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
+            guard let value else {
+                return
+            }
+            if hidden.addPhrase(value) != nil {
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.Hidden.PhraseAdded", locale), present: present)
+            } else {
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.Hidden.PhraseInvalid", locale), present: present)
+            }
+        }))
+    }))
+    if !hidden.phrases.isEmpty {
+        actions.append(TextAlertAction(type: .destructiveAction, title: i18n("Ayu.Hidden.RemovePhrase", locale), action: {
+            present(promptController(context: context, text: i18n("Ayu.Hidden.RemovePhraseInfo", locale), value: "", placeholder: i18n("Ayu.Hidden.PhrasePlaceholder", locale), characterLimit: 128, apply: { value in
+                guard let value else {
+                    return
+                }
+                guard let phraseId = hidden.match(value), let info = hidden.phrases.first(where: { $0.id == phraseId }) else {
+                    ayuHiddenSettingsToast(context: context, text: i18n("Ayu.Hidden.WrongPhrase", locale), present: present)
+                    return
+                }
+                for rawPeerId in info.peerIds {
+                    if let wasMuted = hidden.unhide(peerId: rawPeerId), !wasMuted {
+                        let _ = context.engine.peers.updatePeerMuteSetting(peerId: EnginePeer.Id(rawPeerId), threadId: nil, muteInterval: nil).startStandalone()
+                    }
+                }
+                let _ = hidden.removePhrase(id: phraseId)
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.Hidden.PhraseRemoved", locale), present: present)
+            }))
+        }))
+    }
+    if hidden.isRevealing {
+        actions.append(TextAlertAction(type: .genericAction, title: i18n("Ayu.Hidden.Conceal", locale), action: {
+            hidden.concealAll()
+        }))
+    }
+    actions.append(TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}))
+    present(textAlertController(context: context, title: i18n("Ayu.Hidden.Title", locale), text: i18n("Ayu.Hidden.Info", locale), actions: actions, actionLayout: .vertical))
+}
+
 private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, push: @escaping (ViewController) -> Void, present: @escaping (ViewController) -> Void) {
     switch link {
+    case .hiddenChats:
+        ayuGramHiddenChatsMenu(context: context, present: present)
     case .deepLinks:
         push(ayuGramDeepLinksController(context: context))
     case .effects:

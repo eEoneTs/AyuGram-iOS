@@ -15,6 +15,8 @@ import TelegramPresentationData
 import TelegramStringFormatting
 import ChatTimerScreen
 import NotificationPeerExceptionController
+import SGSimpleSettings
+import SGStrings
 
 func archiveContextMenuItems(context: AccountContext, group: EngineChatList.Group, chatListController: ChatListControllerImpl?) -> Signal<[ContextMenuItem], NoError> {
     let presentationData = context.sharedContext.currentPresentationData.with({ $0 })
@@ -386,6 +388,27 @@ func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id, promoI
                             }
                         }
                         
+                        if !isSavedMessages, case .chatList = source {
+                            let ayuLocale = presentationData.strings.baseLanguageCode
+                            let ayuIsHidden = AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil
+                            var ayuWasMuted = false
+                            if case .muted = notificationSettings.muteState {
+                                ayuWasMuted = true
+                            }
+                            let ayuMuted = ayuWasMuted
+                            items.append(.action(ContextMenuActionItem(text: i18n(ayuIsHidden ? "Ayu.Hidden.Unhide" : "Ayu.Hidden.Hide", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: ayuIsHidden ? "eye" : "eye.slash"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                f(.default)
+                                let present: (ViewController) -> Void = { controller in
+                                    chatListController?.present(controller, in: .window(.root))
+                                }
+                                if ayuIsHidden {
+                                    ayuGramUnhideChat(context: context, peerId: peerId, present: present)
+                                } else {
+                                    ayuGramHideChat(context: context, peerId: peerId, wasMuted: ayuMuted, present: present)
+                                }
+                            })))
+                        }
+
                         let archiveEnabled = !isSavedMessages && peerId != EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)) /* && peerId == context.account.peerId // MARK: Swiftgram */
                         if let group = peerGroup {
                             if archiveEnabled {

@@ -328,8 +328,55 @@ private final class AyuGramLocationKeepAlive: NSObject, CLLocationManagerDelegat
     }
 }
 
+private final class AyuGramBatteryJournal {
+    private var phaseStart = Date()
+    private var phaseBattery: Float = -1.0
+    private var phaseInForeground = true
+    private var wakeups = 0
+
+    init() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        self.phaseBattery = UIDevice.current.batteryLevel
+    }
+
+    func noteWakeup() {
+        self.wakeups += 1
+    }
+
+    func phaseChanged(inForeground: Bool, mode: AyuGramBackgroundMode) {
+        let now = Date()
+        let minutes = Int(now.timeIntervalSince(self.phaseStart) / 60.0)
+        let level = UIDevice.current.batteryLevel
+        let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+        if minutes >= 1 && level >= 0.0 && self.phaseBattery >= 0.0 {
+            let used = Int(((self.phaseBattery - level) * 100.0).rounded())
+            let phase = self.phaseInForeground ? "screen" : "background"
+            let perHour = minutes > 0 ? Double(used) * 60.0 / Double(minutes) : 0.0
+            var line = "battery \(phase): \(minutes) min, \(used)% (\(String(format: "%.1f", perHour))%/h), mode \(mode.rawValue)"
+            if !self.phaseInForeground {
+                line += ", message batches \(self.wakeups)"
+            }
+            if charging {
+                line += ", charging"
+            }
+            if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                line += ", low power"
+            }
+            if AyuGramPower.cap60 {
+                line += ", 60hz cap"
+            }
+            AyuGramSessionLog.log(line)
+        }
+        self.phaseStart = now
+        self.phaseBattery = level
+        self.phaseInForeground = inForeground
+        self.wakeups = 0
+    }
+}
+
 final class AyuGramKeepAlive {
     private let updated: (Bool) -> Void
+    private let journal = AyuGramBatteryJournal()
     private let audio: AyuGramAudioKeepAlive
     private let location: AyuGramLocationKeepAlive
 
@@ -352,6 +399,9 @@ final class AyuGramKeepAlive {
         self.audio = AyuGramAudioKeepAlive(beginBackgroundTask: beginBackgroundTask, endBackgroundTask: endBackgroundTask)
         self.location = AyuGramLocationKeepAlive()
 
+        self.observers.append(NotificationCenter.default.addObserver(forName: AyuGramBackgroundNotifier.activityNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.noteBackgroundWakeup()
+        }))
         self.location.availabilityUpdated = { [weak self] in
             self?.apply()
         }
@@ -382,10 +432,17 @@ final class AyuGramKeepAlive {
             return
         }
         self.inForeground = inForeground
+        self.journal.phaseChanged(inForeground: inForeground, mode: self.mode)
         if inForeground {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [AyuGramBackgroundNotifier.terminatedIdentifier])
         }
         self.apply()
+    }
+
+    func noteBackgroundWakeup() {
+        if !self.inForeground {
+            self.journal.noteWakeup()
+        }
     }
 
     func update(telegramAudioActive: Bool) {
@@ -409,6 +466,7 @@ final class AyuGramKeepAlive {
 
 final class AyuGramBackgroundNotifier {
     static let terminatedIdentifier = "ayu-terminated"
+    static let activityNotification = Notification.Name("AyuGram.BackgroundNotifier.activity")
     private(set) static weak var current: AyuGramBackgroundNotifier?
 
     private let presentationData: () -> PresentationData?
@@ -480,6 +538,9 @@ final class AyuGramBackgroundNotifier {
                     return
                 }
                 let enabled = AyuGramBackgroundNotifier.isEnabled || id != self.primaryId
+                if !list.isEmpty {
+                    NotificationCenter.default.post(name: AyuGramBackgroundNotifier.activityNotification, object: nil)
+                }
                 for (rawMessages, _, notify, _) in list {
                     let messages = rawMessages.map { EngineMessage($0) }
                     guard notify, let first = messages.first else {

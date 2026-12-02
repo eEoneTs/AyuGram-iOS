@@ -1088,3 +1088,5 @@
 "Ayu.Effects.GlassClarity" = "Прозрачность стекла";
 "Ayu.Effects.GlassBlur" = "Размытие обоев";
 "Ayu.Effects.GlassTuneInfo" = "Как в настройках Liquid Glass на iPhone: тонированное стекло плотнее и читаемее, прозрачное сильнее пропускает обои.";
+"Ayu.Power.Cap60" = "Ограничить 60 Гц";
+"Ayu.Power.Cap60Info" = "Анимации и прокрутка списков AyuGram работают на 60 кадрах вместо 120. Меньше нагрев и расход заряда на экранах ProMotion.";

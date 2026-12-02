@@ -371,6 +371,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         AyuLegacyUILaunch.prime(countsAsUserLaunch: application.applicationState != .background)
+        AyuGramFrameRateCap.install()
         precondition(!testIsLaunched)
         testIsLaunched = true
         CrashReportCollector.shared.start()

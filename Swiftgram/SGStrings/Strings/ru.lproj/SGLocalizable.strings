@@ -1047,3 +1047,15 @@
 "Ayu.Guard.ResetTitle" = "Выйти?";
 "Ayu.Guard.ResetText" = "Нужно будет войти заново по коду. Чаты останутся на серверах Telegram. Старый ключ сессии сразу перестанет работать.";
 "Ayu.Guard.ResetConfirm" = "Выйти";
+"Ayu.AIChatCommand" = "Команда в чатах";
+"Ayu.AIChatCommandInfo" = "Напиши .ai (или .ai+ с контекстом чата) в любом чате, чтобы отправить ответ ИИ стримом.";
+"Ayu.AIChatPrefix" = "Префикс команды";
+"Ayu.AIChatPrefixInfo" = "Префикс, запускающий стриминг ответа ИИ в чатах (например, .ai).";
+"Ayu.AISignature" = "Подпись к ответам";
+"Ayu.AITypingSpeed" = "Скорость печати";
+"Ayu.AITypingSpeedFast" = "Быстро";
+"Ayu.AITypingSpeedNormal" = "Нормально";
+"Ayu.AITypingSpeedSlow" = "Медленно";
+"Ayu.AISendToChat" = "Отправить в чат";
+"Ayu.AIReplyInChat" = "Ответить в чат";
+"Ayu.AIStop" = "Стоп";

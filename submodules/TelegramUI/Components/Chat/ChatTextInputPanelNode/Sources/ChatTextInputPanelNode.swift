@@ -379,6 +379,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     // MARK: Swiftgram
     private var sendWithReturnKey: Bool
     private var sendWithReturnKeyDisposable: Disposable?
+    private var ayuAIStreamObserver: NSObjectProtocol?
 //    private var toolbarHostingController: UIViewController? //Any? //  UIHostingController<ChatToolbarView>?
     private var toolbarNode: ASDisplayNode?
     
@@ -1174,6 +1175,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if let viewForOverlayContent = self.viewForOverlayContent {
             viewForOverlayContent.addSubnode(self.viewOnceButton)
         }
+        self.ayuAIStreamObserver = NotificationCenter.default.addObserver(forName: AyuGramAIStreamRegistry.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            let inputHasText = !(self.richTextInputNode?.inputContentIsEmptyWhitespaceTrimmed ?? true)
+            self.updateActionButtons(hasText: inputHasText, sendButtonIsLaidOut: inputHasText, transition: .animated(duration: 0.2, curve: .easeInOut))
+        })
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -1183,6 +1191,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     deinit {
         self.statusDisposable.dispose()
         self.sendWithReturnKeyDisposable?.dispose()
+        if let ayuAIStreamObserver = self.ayuAIStreamObserver {
+            NotificationCenter.default.removeObserver(ayuAIStreamObserver)
+        }
         self.agentSelectionDisposable.dispose()
         self.agentMenuCooldown.cancel()
         self.tooltipController?.dismiss()
@@ -5095,7 +5106,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         var displayStop = false
         if let interfaceState = self.presentationInterfaceState {
-            displayStop = interfaceState.canStopIncomingStreamingMessage
+            let ayuAIStreaming = interfaceState.chatLocation.peerId.map { AyuGramAIStreamRegistry.shared.isStreaming(peerId: $0.toInt64()) } ?? false
+            displayStop = interfaceState.canStopIncomingStreamingMessage || ayuAIStreaming
             if case let .customChatContents(customChatContents) = interfaceState.subject {
                 switch customChatContents.kind {
                 case .hashTagSearch:
@@ -6513,6 +6525,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     }
 
     @objc private func stopButtonPressed() {
+        if let peerId = self.presentationInterfaceState?.chatLocation.peerId, AyuGramAIStreamRegistry.shared.cancel(peerId: peerId.toInt64()) {
+            return
+        }
         self.interfaceInteraction?.stopIncomingStreamingMessage()
     }
     

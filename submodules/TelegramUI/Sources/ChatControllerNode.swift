@@ -5396,7 +5396,25 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if let textInputPanelNode = self.textInputPanelNode {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
-        AyuGramEffectsView.shared?.celebrateIfNeeded(text: effectivePresentationInterfaceState.interfaceState.effectiveInputState.inputText.string)
+        let ayuOutgoingText = effectivePresentationInterfaceState.interfaceState.effectiveInputState.inputText.string
+        AyuGramEffectsView.shared?.celebrateIfNeeded(text: ayuOutgoingText)
+        if effectivePresentationInterfaceState.interfaceState.editMessage == nil,
+           effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil,
+           effectivePresentationInterfaceState.interfaceState.forwardMessageIds == nil,
+           scheduleTime == nil,
+           case .standard = effectivePresentationInterfaceState.mode,
+           effectivePresentationInterfaceState.subject == nil,
+           let peerId = self.chatLocation.peerId {
+            let replyId = effectivePresentationInterfaceState.interfaceState.replyMessageSubject?.messageId
+            if ayuGramHandleAIChatCommand(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId, replyTo: replyId, text: ayuOutgoingText) {
+                textInputPanelNode.text = ""
+                self.requestUpdateChatInterfaceState(.immediate, false, { state in
+                    return state.withUpdatedReplyMessageSubject(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: "")))
+                })
+                completion()
+                return
+            }
+        }
         
         if let _ = effectivePresentationInterfaceState.interfaceState.editMessage, effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
             self.interfaceInteraction?.editMessage()

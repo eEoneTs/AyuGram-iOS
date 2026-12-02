@@ -23,12 +23,12 @@ private enum AyuScreenToggle: Equatable {
     case ignoreProtection, screenshots
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning
+    case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
     case checkLinks, scriptGuard, sessionGuard
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks
+    case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks
 }
 
 private enum AyuScreenTint: Equatable {
@@ -181,6 +181,12 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     entries.append(.link(id: 450, section: .assistant, link: .aiPersona, symbol: "person.fill", tint: .purple, title: s("Ayu.AIPersona"), label: AyuGramAssistantPreferences.persona.isEmpty ? "" : "✓"))
     entries.append(.toggle(id: 451, section: .assistant, key: .styleLearning, symbol: "text.bubble.fill", tint: .orange, title: s("Ayu.AIStyleLearn"), subtitle: s("Ayu.AIStyleLearnInfo"), value: AyuGramStyleLearning.enabled, enabled: true))
     entries.append(.link(id: 452, section: .assistant, link: .aiStyle, symbol: "signature", tint: .pink, title: s("Ayu.AIStyle"), label: AyuGramStyleLearning.notes.isEmpty ? "\(AyuGramStyleLearning.samples.count)" : "✓"))
+    entries.append(.toggle(id: 453, section: .assistant, key: .aiChatCommand, symbol: "terminal.fill", tint: .purple, title: s("Ayu.AIChatCommand"), subtitle: s("Ayu.AIChatCommandInfo"), value: AyuGramAIStreamSettings.chatCommandEnabled, enabled: true))
+    entries.append(.link(id: 454, section: .assistant, link: .aiChatPrefix, symbol: "command", tint: .indigo, title: s("Ayu.AIChatPrefix"), label: AyuGramAIStreamSettings.chatCommandPrefix))
+    entries.append(.toggle(id: 455, section: .assistant, key: .aiSignature, symbol: "sparkles", tint: .teal, title: s("Ayu.AISignature"), subtitle: "✨ AyuGram AI", value: AyuGramAIStreamSettings.signatureEnabled, enabled: true))
+    let speedKeys = ["Ayu.AITypingSpeedFast", "Ayu.AITypingSpeedNormal", "Ayu.AITypingSpeedSlow"]
+    let speedLabel = s(speedKeys[Int(AyuGramAIStreamSettings.typingSpeed)])
+    entries.append(.link(id: 456, section: .assistant, link: .aiTypingSpeed, symbol: "gauge.medium", tint: .blue, title: s("Ayu.AITypingSpeed"), label: speedLabel))
     entries.append(.footer(id: 448, section: .assistant, text: s("Ayu.AIFooter")))
 
     entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
@@ -266,6 +272,8 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .assistantBubble: settings.updateExtra { $0.assistantBubble = value }
     case .chatCopilot: settings.updateExtra { $0.chatCopilot = value }
     case .styleLearning: AyuGramStyleLearning.enabled = value
+    case .aiChatCommand: AyuGramAIStreamSettings.chatCommandEnabled = value
+    case .aiSignature: AyuGramAIStreamSettings.signatureEnabled = value
     case .disableLiquidGlass:
         settings.updateExtra { $0.disableLiquidGlass = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -417,6 +425,31 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                 AyuGramAssistantPreferences.persona = value
             }
         }))
+    case .aiChatPrefix:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        present(promptController(context: context, text: i18n("Ayu.AIChatPrefixInfo", data.strings.baseLanguageCode), value: AyuGramAIStreamSettings.chatCommandPrefix, placeholder: ".ai", characterLimit: 16, apply: { value in
+            if let value {
+                AyuGramAIStreamSettings.chatCommandPrefix = value
+            }
+        }))
+    case .aiTypingSpeed:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        let sheet = ActionSheetController(presentationData: data)
+        let current = AyuGramAIStreamSettings.typingSpeed
+        var items: [ActionSheetItem] = []
+        for (index, key) in ["Ayu.AITypingSpeedFast", "Ayu.AITypingSpeedNormal", "Ayu.AITypingSpeedSlow"].enumerated() {
+            let value = Int32(index)
+            items.append(ActionSheetButtonItem(title: (value == current ? "✓ " : "") + i18n(key, locale), color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+                AyuGramAIStreamSettings.typingSpeed = value
+            }))
+        }
+        sheet.setItemGroups([
+            ActionSheetItemGroup(items: items),
+            ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
+        ])
+        present(sheet)
     case .supporter:
         push(ayuGramSupporterController(context: context))
     case .video:

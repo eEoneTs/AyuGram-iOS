@@ -23,6 +23,9 @@ private enum AyuScreenPage: Equatable {
     var sections: [AyuScreenSection] {
         switch self {
         case .main:
+            if AyuGramLegacySettingsLayout.isEnabled {
+                return [.hero, .update] + AyuScreenPage.subpages.flatMap { $0.sections }
+            }
             return [.hero, .update, .pages]
         case .privacy:
             return [.ghost, .hide, .behavior, .content]
@@ -68,7 +71,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout
 }
 
 private enum AyuScreenLink: Equatable {
@@ -169,6 +172,9 @@ private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, priva
 }
 
 private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) -> AyuScreenPage {
+    if AyuGramLegacySettingsLayout.isEnabled {
+        return .main
+    }
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let settings = AyuGramSettings.shared
     let all = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
@@ -298,6 +304,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
     }
+    entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     if UIScreen.main.maximumFramesPerSecond > 60 {
         entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
     }
@@ -366,6 +373,19 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .aiChatCommand: AyuGramAIStreamSettings.chatCommandEnabled = value
     case .aiSignature: AyuGramAIStreamSettings.signatureEnabled = value
     case .aiServerHelp: AyuGramAssistantPreferences.serverHelp = value
+    case .legacyLayout:
+        AyuGramLegacySettingsLayout.isEnabledOnNextLaunch = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let lang = data.strings.baseLanguageCode
+        if value != AyuGramLegacySettingsLayout.isEnabled {
+            present(textAlertController(context: context, title: i18n("Common.RestartRequired", lang), text: i18n("Ayu.RestartToApply", lang), actions: [
+                TextAlertAction(type: .genericAction, title: i18n("Ayu.Later", lang), action: {}),
+                TextAlertAction(type: .defaultAction, title: i18n("Common.RestartNow", lang), action: {
+                    exit(0)
+                })
+            ]))
+        }
     case .disableLiquidGlass:
         settings.updateExtra { $0.disableLiquidGlass = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }

@@ -1141,3 +1141,5 @@
 "Ayu.AIServerHelpInfo" = "With your own key: questions about recent events, drawing after your key fails and voice transcription (except Groq) go through the AyuGram server. Turn off to use only your key.";
 "Ayu.AIServerHelpOffImage" = "Your key could not draw the picture and AyuGram server help is off.";
 "Ayu.AIServerHelpOffVoice" = "Voice transcription with your own key works only with Groq. Turn on AyuGram server help or pick Groq.";
+"Ayu.LegacyLayout" = "Legacy AyuGram UI";
+"Ayu.LegacyLayoutInfo" = "All AyuGram settings on one screen, as before the tabs. Applies after restart.";

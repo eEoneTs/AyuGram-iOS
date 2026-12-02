@@ -1096,3 +1096,9 @@
 "Ayu.Power.Cap60" = "Limit to 60 Hz";
 "Ayu.Power.Cap60Info" = "AyuGram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
 "Ayu.TerminatedNoticeToggle" = "Notify when AyuGram is closed";
+"Ayu.Page.Privacy" = "Ghost & privacy";
+"Ayu.Page.Chats" = "Chats & messages";
+"Ayu.AIStyleSamples" = "Messages collected for learning: %@";
+"Ayu.AIStyleReset" = "Reset style";
+"Ayu.AIStyleResetInfo" = "Deletes the learned notes and collected messages. The assistant will start learning again.";
+"Ayu.AIStyleResetConfirm" = "Forget everything the assistant learned about your writing style?";

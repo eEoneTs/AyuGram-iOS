@@ -14,7 +14,51 @@ import SGSimpleSettings
 import SGStrings
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate
+    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate, pages
+}
+
+private enum AyuScreenPage: Equatable {
+    case main, privacy, chats, ai, client, security, support
+
+    var sections: [AyuScreenSection] {
+        switch self {
+        case .main:
+            return [.hero, .update, .pages]
+        case .privacy:
+            return [.ghost, .hide, .behavior, .content]
+        case .chats:
+            return [.chats, .history, .transfer, .video]
+        case .ai:
+            return [.assistant]
+        case .client:
+            return [.client]
+        case .security:
+            return [.security]
+        case .support:
+            return [.support, .donate]
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .main:
+            return "AyuGram"
+        case .privacy:
+            return "Ayu.Page.Privacy"
+        case .chats:
+            return "Ayu.Page.Chats"
+        case .ai:
+            return "Ayu.AISection"
+        case .client:
+            return "Ayu.ClientSection"
+        case .security:
+            return "Ayu.SecuritySection"
+        case .support:
+            return "Ayu.SupportSection"
+        }
+    }
+
+    static let subpages: [AyuScreenPage] = [.privacy, .chats, .ai, .client, .security, .support]
 }
 
 private enum AyuScreenToggle: Equatable {
@@ -29,6 +73,7 @@ private enum AyuScreenToggle: Equatable {
 
 private enum AyuScreenLink: Equatable {
     case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
+    case page(AyuScreenPage)
 }
 
 private enum AyuScreenTint: Equatable {
@@ -116,7 +161,32 @@ private enum AyuScreenEntry: ItemListNodeEntry {
     }
 }
 
-private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+private func ayuScreenEntries(page: AyuScreenPage, data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
+    let all = ayuScreenAllEntries(data: data, privacy: privacy, extra: extra, client: client, hasAppearance: hasAppearance, update: update)
+    let sections = Set(page.sections.map { $0.rawValue })
+    return all.filter { sections.contains($0.section) }
+}
+
+private func ayuScreenPage(for key: AyuScreenToggle, context: AccountContext) -> AyuScreenPage {
+    let data = context.sharedContext.currentPresentationData.with { $0 }
+    let settings = AyuGramSettings.shared
+    let all = ayuScreenAllEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: ayuGramHasAppearanceEntry, update: nil)
+    for page in AyuScreenPage.subpages {
+        let sections = Set(page.sections.map { $0.rawValue })
+        let contains = all.contains(where: { entry in
+            if case let .toggle(_, _, entryKey, _, _, _, _, _, _) = entry, entryKey == key {
+                return sections.contains(entry.section)
+            }
+            return false
+        })
+        if contains {
+            return page
+        }
+    }
+    return .main
+}
+
+private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacySettings, extra: AyuGramExtraSettings, client: AyuGramClientSettings, hasAppearance: Bool, update: AyuGramUpdateInfo?) -> [AyuScreenEntry] {
     let locale = data.strings.baseLanguageCode
     func s(_ key: String) -> String {
         return i18n(key, locale)
@@ -129,6 +199,18 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     entries.append(.hero(id: 0, title: "AyuGram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
     if let update {
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
+    }
+
+    let pageItems: [(AyuScreenPage, String, AyuScreenTint, String)] = [
+        (.privacy, "eye.slash.fill", .purple, ghost ? s("Ayu.HeroGhostOn") : (hiddenCount > 0 ? "\(hiddenCount)/\(hidden.count)" : "")),
+        (.chats, "bubble.left.and.bubble.right.fill", .blue, ""),
+        (.ai, "sparkles", .pink, ""),
+        (.client, "paintbrush.fill", .orange, ""),
+        (.security, "lock.shield.fill", .green, ""),
+        (.support, "questionmark.circle.fill", .gray, "")
+    ]
+    for (index, item) in pageItems.enumerated() {
+        entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
     }
 
     entries.append(.header(id: 100, section: .ghost, text: s("Ayu.Ghost")))
@@ -190,8 +272,8 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     entries.append(.footer(id: 448, section: .assistant, text: s("Ayu.AIFooter")))
 
     entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
-    entries.append(.link(id: 520, section: .history, link: .history, symbol: "clock.fill", tint: .teal, title: s("Ayu.OpenHistory"), label: ""))
-    entries.append(.footer(id: 530, section: .history, text: s("Ayu.HistoryInfo")))
+    entries.append(.toggle(id: 510, section: .history, key: .history, symbol: "clock.arrow.circlepath", tint: .teal, title: s("Ayu.History"), subtitle: nil, value: privacy.messageHistory, enabled: true))
+    entries.append(.link(id: 520, section: .history, link: .history, symbol: "trash.fill", tint: .red, title: s("Ayu.ViewDeleted"), label: ""))
 
     entries.append(.header(id: 550, section: .transfer, text: s("Ayu.ChatTransferSection")))
     entries.append(.link(id: 560, section: .transfer, link: .importChat, symbol: "square.and.arrow.down.fill", tint: .green, title: s("Ayu.ImportChat"), label: ""))
@@ -221,7 +303,6 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     let security = AyuGramSecurity.shared
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
     entries.append(.link(id: 691, section: .security, link: .buildInfo, symbol: security.status == .official ? "checkmark.shield.fill" : "exclamationmark.shield.fill", tint: security.status == .official ? .green : (security.status == .modified ? .red : .gray), title: s("Ayu.BuildStatus"), label: ayuGramBuildStatusTitle(security.status, locale: data.strings.baseLanguageCode)))
-    entries.append(.link(id: 692, section: .security, link: .reportScam, symbol: "exclamationmark.bubble.fill", tint: .orange, title: s("Ayu.ReportScam"), label: ""))
     entries.append(.toggle(id: 693, section: .security, key: .checkLinks, symbol: "link.badge.plus", tint: .red, title: s("Ayu.Guard.CheckLinks"), subtitle: s("Ayu.Guard.CheckLinksInfo"), value: AyuGramLinkSafety.checkLinks, enabled: true))
     let vulnerable = AyuGramLinkSafety.isVulnerableSystem
     entries.append(.toggle(id: 694, section: .security, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
@@ -355,8 +436,10 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramDeepLinksController(context: context))
     case .effects:
         push(ayuGramEffectsController(context: context))
+    case let .page(page):
+        push(ayuGramSettingsScreen(context: context, page: page))
     case .history:
-        push(ayuGramHistoryController(context: context))
+        push(ayuGramDeletedChatsController(context: context, keptMessages: true))
     case .appearance:
         if let controller = ayuGramAppearanceEntryController(context: context) {
             push(controller)
@@ -468,16 +551,7 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             }
         }))
     case .aiStyle:
-        let data = context.sharedContext.currentPresentationData.with { $0 }
-        present(promptController(context: context, text: i18n("Ayu.AIStyleInfo", data.strings.baseLanguageCode), value: AyuGramStyleLearning.notes, placeholder: i18n("Ayu.AIStyleHint", data.strings.baseLanguageCode), characterLimit: 900, apply: { value in
-            if let value {
-                if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    AyuGramStyleLearning.reset()
-                } else {
-                    AyuGramStyleLearning.notes = value
-                }
-            }
-        }))
+        push(ayuGramWritingStyleController(context: context))
     case .aiPersona:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         present(promptController(context: context, text: i18n("Ayu.AIPersonaInfo", data.strings.baseLanguageCode), value: AyuGramAssistantPreferences.persona, placeholder: i18n("Ayu.AIPersonaHint", data.strings.baseLanguageCode), characterLimit: 600, apply: { value in
@@ -546,6 +620,10 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
 /// Redesigned AyuGram settings: summary card, grouped Ghost Mode controls,
 /// behaviour, content protection, history and client options with icons.
 public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
+    return ayuGramSettingsScreen(context: context, page: .main)
+}
+
+private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage) -> ViewController {
     var pushController: ((ViewController) -> Void)?
     var presentController: ((ViewController) -> Void)?
     let changes = Signal<Int, NoError> { subscriber in
@@ -575,8 +653,8 @@ public func ayuGramSettingsScreen(context: AccountContext) -> ViewController {
     |> deliverOnMainQueue
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
-        let entries = ayuScreenEntries(data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text("AyuGram"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "AyuGram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
     }
@@ -604,7 +682,7 @@ private enum AyuDeepTarget {
 
 private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("settings", .main, "AyuGram", false),
-    ("history", .link(.history), "Ayu.OpenHistory", false),
+    ("history", .link(.history), "Ayu.ViewDeleted", false),
     ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
     ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
     ("effects", .effects, "Ayu.DeepLink.Effects", true),
@@ -628,7 +706,6 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("larpstars", .link(.larpStars), "Ayu.LarpStars", false),
     ("larpton", .link(.larpTon), "Ayu.LarpTon", false),
     ("buildinfo", .link(.buildInfo), "Ayu.BuildStatus", false),
-    ("reportscam", .link(.reportScam), "Ayu.ReportScam", false),
     ("channel", .link(.channel), "Ayu.SupportChannel", false),
     ("developer", .link(.developer), "Ayu.SupportDeveloper", false),
     ("sessionlog", .link(.sessionLog), "Ayu.SessionLog", false),
@@ -641,7 +718,7 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
 private let ayuDeepAliases: [String: String] = [
     "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
     "market": "marketplace", "profile": "profileextras", "ai": "assistant", "aisettings": "aiprovider", "settingsai": "aiprovider", "ghostmode": "ghost", "updates": "checkupdates",
-    "log": "sessionlog", "build": "buildinfo", "report": "reportscam", "import": "importchat", "badge": "supporter",
+    "log": "sessionlog", "build": "buildinfo", "import": "importchat", "badge": "supporter",
     "stars": "larpstars", "ton": "larpton", "videosettings": "video", "sgsettings": "swiftgram",
     "apikey": "aikey", "key": "aikey", "aiapikey": "aikey", "token": "aikey", "groqkey": "aikey", "gemini": "geminikey", "geminiapikey": "geminikey",
     "provider": "aiprovider", "model": "aimodel", "language": "ailanguage", "persona": "aipersona", "style": "aistyle", "search": "searchengine",
@@ -752,7 +829,7 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
         if toggle.3 && !ayuGramHasAppearanceEntry {
             ayuDeepOpenCustomPost(context: context)
         } else {
-            push(ayuGramSettingsScreen(context: context))
+            push(ayuGramSettingsScreen(context: context, page: ayuScreenPage(for: toggle.1, context: context)))
         }
         return true
     }

@@ -2167,7 +2167,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.ayuPresenceLabel.accessibilityLabel = text
             self.ayuPresenceLabel.textColor = navigationContentsSecondaryColor
             self.ayuPresenceLabel.lineBreakMode = .byTruncatingTail
-            let frame = CGRect(x: 24.0, y: subtitleFrame.maxY + titleOffset + 9.0, width: max(0.0, width - 48.0), height: 20.0)
+            let ayuBalanceShift: CGFloat = (currentWalletBalance != nil && !self.isAvatarExpanded) ? 30.0 : 0.0
+            let frame = CGRect(x: 24.0, y: max(subtitleFrame.maxY, usernameFrame.maxY) + titleOffset + 9.0 + ayuBalanceShift, width: max(0.0, width - 48.0), height: 20.0)
             transition.updateFrame(view: self.ayuPresenceLabel, frame: frame)
             transition.updateAlpha(layer: self.ayuPresenceLabel.layer, alpha: state.isEditing || self.isAvatarExpanded || isSearching ? 0.0 : 1.0 - titleCollapseFraction)
         } else {

@@ -331,7 +331,7 @@ final class AyuGramAssistantGuide {
 
     func refresh() {
         let last = UserDefaults.standard.double(forKey: self.timeKey)
-        guard !self.loading, Date().timeIntervalSince1970 - last > 3.0 * 3600.0 || self.text.isEmpty, let url = URL(string: AyuGramPushRelay.baseURL + "/ai/guide") else {
+        guard !self.loading, Date().timeIntervalSince1970 - last > 3.0 * 3600.0 || self.text.isEmpty || !self.text.contains("Deep links:"), let url = URL(string: AyuGramPushRelay.baseURL + "/ai/guide") else {
             return
         }
         self.loading = true
@@ -346,7 +346,7 @@ final class AyuGramAssistantGuide {
                 guard (response as? HTTPURLResponse)?.statusCode == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let text = object["text"] as? String, !text.isEmpty else {
                     return
                 }
-                UserDefaults.standard.set(String(text.prefix(12000)), forKey: self.textKey)
+                UserDefaults.standard.set(String(text.prefix(60000)), forKey: self.textKey)
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: self.timeKey)
             }
         }).resume()
@@ -354,8 +354,20 @@ final class AyuGramAssistantGuide {
 
     func relevant(_ question: String) -> Bool {
         let lower = question.lowercased()
-        let words = ["ayu", "аюг", "аюгр", "айюг", "swiftgram", "свифтгр", "в настройк", "настройки", "настройках", "в приложени", "этом клиент", "этого клиент", "в клиенте", "призрак", "ghost", "режим призрак", "профиль экстр", "фейк нфт", "fake nft", "бульбаш", "бейдж", "ассистент", "assistant", "копилот", "copilot", "провайдер", "api ключ", "api key", "релей", "relay", "bark", "налаштуван", "у застосунку", "this app", "in the app", "app setting", "аюшк"]
+        let words = ["ayu", "аюг", "ссылк", "линк", "link", "где найти", "где включ", "где выключ", "как включ", "как выключ", "как открыть", "открой", "включи", "выключи", "функци", "фич", "кнопк", "скрыть прочт", "прочтен", "онлайн", "посилан", "де знайти", "як увімкн", "аюгр", "айюг", "swiftgram", "свифтгр", "в настройк", "настройки", "настройках", "в приложени", "этом клиент", "этого клиент", "в клиенте", "призрак", "ghost", "режим призрак", "профиль экстр", "фейк нфт", "fake nft", "бульбаш", "бейдж", "ассистент", "assistant", "копилот", "copilot", "провайдер", "api ключ", "api key", "релей", "relay", "bark", "налаштуван", "у застосунку", "this app", "in the app", "app setting", "аюшк"]
         return words.contains(where: { lower.contains($0) })
+    }
+
+    var deepLinks: String {
+        let full = self.text
+        guard let start = full.range(of: "Deep links:") else {
+            return ""
+        }
+        let tail = full[start.lowerBound...]
+        if let end = tail.firstIndex(of: "\n") {
+            return String(tail[..<end])
+        }
+        return String(tail)
     }
 }
 
@@ -699,7 +711,10 @@ private func ayuGramAssistantRequest(messages: [AyuGramAssistantMessage], locale
     let guide = AyuGramAssistantGuide.shared.text
     if !guide.isEmpty, let question = history.last(where: { $0.outgoing })?.text, AyuGramAssistantGuide.shared.relevant(question) {
         system += "\n\nReference about the AyuGram app, use it only for questions about the app:\n" + guide
+    } else if !AyuGramAssistantGuide.shared.deepLinks.isEmpty {
+        system += "\n\nAyuGram in-app links, use them only when the user asks about the app or for a link:\n" + AyuGramAssistantGuide.shared.deepLinks
     }
+    system += "\n\nWhen the user asks where an AyuGram feature is, how to turn it on or off, or asks for a link to it, always give the exact ayugram:// link from the reference as a plain link or as a Markdown link; these links are safe and open inside the app. Never refuse to give them and never invent link names that are not in the reference."
     var payload: [[String: Any]] = [["role": "system", "content": system]]
     for (index, message) in history.enumerated() {
         let role = message.outgoing ? "user" : "assistant"
@@ -977,7 +992,13 @@ private func ayuGramAssistantInline(_ line: String, font: UIFont, color: UIColor
         }
         if char == "[", let middle = find(["]", "("], from: index + 1), middle > index + 1, let end = find([")"], from: middle + 2) {
             flush()
-            result.append(NSAttributedString(string: String(chars[index + 1 ..< middle]), attributes: [.font: font, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue]))
+            let label = String(chars[index + 1 ..< middle])
+            let target = String(chars[(middle + 2) ..< end]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let url = URL(string: target), let scheme = url.scheme?.lowercased(), ["ayugram", "tg", "http", "https"].contains(scheme) {
+                result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: UIColor.systemBlue, .underlineStyle: NSUnderlineStyle.single.rawValue, ayuGramAssistantLinkKey: url]))
+            } else {
+                result.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue]))
+            }
             index = end + 1
             continue
         }

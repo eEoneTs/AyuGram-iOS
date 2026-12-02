@@ -1015,3 +1015,10 @@
 "Ayu.Guard.ResetConfirm" = "Вийти";
 "Ayu.LegacyLayout" = "Старий вигляд налаштувань AyuGram";
 "Ayu.LegacyLayoutInfo" = "Усі налаштування AyuGram на одному екрані, як до вкладок. Застосовується після перезапуску.";
+"Ayu.Plugins.TranslateDescriptions" = "Перекладати описи плагінів";
+"Ayu.Plugins.Perm.translate" = "Перекладати текст";
+"Ayu.Market.More" = "Ще";
+"Ayu.Market.Less" = "Згорнути";
+"Ayu.Market.OpenSettings" = "Налаштування";
+"Ayu.Market.TranslatedShowOriginal" = "Перекладено · Показати оригінал";
+"Ayu.Market.ShowTranslation" = "Показати переклад";

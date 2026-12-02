@@ -20,26 +20,51 @@ public func sgBaseBundleIdentifier() -> String {
     return baseBundleId
 }
 
+private func sgGroupsFromProvision(at path: String) -> [String] {
+    guard let data = FileManager.default.contents(atPath: path),
+          let text = String(data: data, encoding: .isoLatin1),
+          let start = text.range(of: "<?xml"),
+          let end = text.range(of: "</plist>", range: start.upperBound ..< text.endIndex) else {
+        return []
+    }
+    let xml = String(text[start.lowerBound ..< end.upperBound])
+    guard let plistData = xml.data(using: .isoLatin1),
+          let plist = (try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)) as? [String: Any],
+          let entitlements = plist["Entitlements"] as? [String: Any],
+          let groups = entitlements["com.apple.security.application-groups"] as? [String],
+          !groups.isEmpty else {
+        return []
+    }
+    return groups
+}
+
 private func sgProvisionedAppGroups() -> [String] {
-    var candidates: [String] = []
+    var ownGroups: [String] = []
     if let path = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") {
-        candidates.append(path)
+        ownGroups = sgGroupsFromProvision(at: path)
     }
     if Bundle.main.bundlePath.hasSuffix(".appex") {
         let appPath = URL(fileURLWithPath: Bundle.main.bundlePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("embedded.mobileprovision").path
-        candidates.append(appPath)
-    }
-    for path in candidates {
-        guard let data = FileManager.default.contents(atPath: path), let text = String(data: data, encoding: .isoLatin1), let start = text.range(of: "<?xml"), let end = text.range(of: "</plist>", range: start.upperBound ..< text.endIndex) else {
-            continue
+        let appGroups = sgGroupsFromProvision(at: appPath)
+        if !ownGroups.isEmpty && !appGroups.isEmpty {
+            let appSet = Set(appGroups)
+            let shared = ownGroups.filter { appSet.contains($0) }
+            let remaining = ownGroups.filter { !appSet.contains($0) }
+            return shared + remaining
         }
-        let xml = String(text[start.lowerBound ..< end.upperBound])
-        guard let plistData = xml.data(using: .isoLatin1), let plist = (try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)) as? [String: Any], let entitlements = plist["Entitlements"] as? [String: Any], let groups = entitlements["com.apple.security.application-groups"] as? [String], !groups.isEmpty else {
-            continue
+        if !ownGroups.isEmpty {
+            return ownGroups
         }
-        return groups
+        return appGroups
     }
-    return []
+    return ownGroups
+}
+
+private func sgContainerHasTelegramData(_ group: String) -> Bool {
+    guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+        return false
+    }
+    return FileManager.default.fileExists(atPath: url.appendingPathComponent("telegram-data").path)
 }
 
 private var sgResolvedGroups: [String: String] = [:]
@@ -57,7 +82,7 @@ public func sgResolvedAppGroupIdentifier(base: String) -> String {
     if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: preferred) == nil {
         let lowerBase = base.lowercased()
         let foreignMarkers = ["swiftgram", "telegram", "telegra.ph", "ph.telegra", "nicegram", "nekogram", "exteragram", "plus.messenger", "turrit"]
-        let groups = sgProvisionedAppGroups().filter { group in
+        let filtered = sgProvisionedAppGroups().filter { group in
             let lower = group.lowercased()
             if lower.contains("*") {
                 return false
@@ -67,10 +92,14 @@ public func sgResolvedAppGroupIdentifier(base: String) -> String {
             }
             return !foreignMarkers.contains(where: { lower.contains($0) && !lowerBase.contains($0) })
         }
-        let own = groups.filter { $0.lowercased().contains(lowerBase) }
-        let ranked = own.isEmpty && groups.count == 1 ? groups : own
-        if let found = ranked.first(where: { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }) {
+        let accessible = filtered.filter { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
+        let own = accessible.filter { $0.lowercased().contains(lowerBase) }
+        if let found = own.first(where: { sgContainerHasTelegramData($0) }) ?? own.first {
             result = found
+        } else if let foundWithData = accessible.first(where: { sgContainerHasTelegramData($0) }) {
+            result = foundWithData
+        } else if accessible.count == 1, let only = accessible.first {
+            result = only
         }
     }
     sgResolvedGroupsLock.lock()
@@ -133,10 +162,8 @@ public func sgAppGroupContainerURL(_ identifier: String = sgAppGroupIdentifier()
 
 public func sgAppGroupIdentifier() -> String {
     let result: String = sgResolvedAppGroupIdentifier(base: sgBaseBundleIdentifier())
-    
     #if DEBUG
     print("APP_GROUP_IDENTIFIER: \(result)")
     #endif
-    
     return result
 }

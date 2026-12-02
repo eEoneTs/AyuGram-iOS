@@ -97,13 +97,14 @@ func ayuCreateGhostMirrors(transaction: Transaction, accountPeerId: PeerId, ids:
     var stored: [StoreMessage] = []
     let now = Int32(Date().timeIntervalSince1970)
     for id in ids where id.namespace == Namespaces.Message.ScheduledLocal {
-        guard let message = transaction.getMessage(id), message.attributes.contains(where: { $0 is AyuGhostScheduleMessageAttribute }) else {
+        guard let message = transaction.getMessage(id) else {
             continue
         }
         let scheduleTime = (message.attributes.first(where: { $0 is OutgoingScheduleInfoMessageAttribute }) as? OutgoingScheduleInfoMessageAttribute)?.scheduleTime ?? message.timestamp
         let attributes = message.attributes.filter { !($0 is OutgoingScheduleInfoMessageAttribute) && !($0 is AyuGhostScheduleMessageAttribute) && !($0 is OutgoingMessageInfoAttribute) }
+        let entities = (attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities
         let uniqueId = Int64.random(in: Int64.min ... Int64.max)
-        let tags = tagsForStoreMessage(incoming: false, attributes: attributes, media: message.media, textEntities: nil, isPinned: false).0
+        let tags = tagsForStoreMessage(incoming: false, attributes: attributes, media: message.media, textEntities: entities, isPinned: false).0
         stored.append(StoreMessage(peerId: id.peerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: uniqueId, groupingKey: message.groupingKey, threadId: message.threadId, timestamp: now, flags: [.Sending], tags: tags, globalTags: [], localTags: [], forwardInfo: message.forwardInfo.map(StoreMessageForwardInfo.init), authorId: accountPeerId, text: message.text, attributes: attributes, media: message.media))
         pending[uniqueId] = (id, scheduleTime, message.text)
     }
@@ -120,6 +121,35 @@ func ayuCreateGhostMirrors(transaction: Transaction, accountPeerId: PeerId, ids:
         list.entries.append(AyuGhostMirror(peerId: scheduledId.peerId.toInt64(), mirrorId: mirrorId.id, scheduleTime: scheduleTime, createdAt: now, text: text))
     }
     ayuStoreGhostMirrors(transaction: transaction, list)
+}
+
+public func ayuIsGhostScheduledMessage(transaction: Transaction, message: Message) -> Bool {
+    guard message.id.namespace == Namespaces.Message.ScheduledLocal || message.id.namespace == Namespaces.Message.ScheduledCloud else {
+        return false
+    }
+    let list = ayuGhostMirrors(transaction: transaction)
+    if list.entries.isEmpty {
+        return false
+    }
+    let now = Int32(Date().timeIntervalSince1970)
+    let peerId = message.id.peerId.toInt64()
+    return list.entries.contains { entry in
+        entry.peerId == peerId && entry.createdAt >= now - ayuGhostMirrorLifetime && abs(entry.scheduleTime - message.timestamp) <= 2 && entry.text == message.text
+    }
+}
+
+public func ayuHasNonGhostScheduledMessages(transaction: Transaction, peerId: PeerId) -> Bool {
+    var hasNonGhost = false
+    for namespace in [Namespaces.Message.ScheduledLocal, Namespaces.Message.ScheduledCloud] where !hasNonGhost {
+        transaction.withAllMessages(peerId: peerId, namespace: namespace, { message in
+            if !ayuIsGhostScheduledMessage(transaction: transaction, message: message) {
+                hasNonGhost = true
+                return false
+            }
+            return true
+        })
+    }
+    return hasNonGhost
 }
 
 func ayuConsumeGhostMirrors(transaction: Transaction, publishedIds: [MessageId]) -> [MessageId] {
@@ -219,7 +249,7 @@ func ayuGhostMirrorDeletion(transaction: Transaction, ids: [MessageId]) -> [Mess
         var scheduledId: MessageId?
         for namespace in [Namespaces.Message.ScheduledLocal, Namespaces.Message.ScheduledCloud] where scheduledId == nil {
             transaction.withAllMessages(peerId: id.peerId, namespace: namespace, { message in
-                if message.timestamp == mirror.scheduleTime && message.text == mirror.text && !result.contains(message.id) {
+                if abs(message.timestamp - mirror.scheduleTime) <= 2 && message.text == mirror.text && !result.contains(message.id) {
                     scheduledId = message.id
                     return false
                 }

@@ -793,10 +793,16 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
 
             if !normalMessages.isEmpty {
                 let normalIds = enqueueMessages(transaction: transaction, account: account, peerId: peerId, messages: normalMessages)
+                var ghostScheduledIds: [MessageId] = []
                 for i in 0 ..< min(normalIds.count, normalMessageIndices.count) {
                     resultIds[normalMessageIndices[i]] = normalIds[i]
+                    if let messageId = normalIds[i], normalMessages[i].1.attributes.contains(where: { $0 is AyuGhostScheduleMessageAttribute }) {
+                        ghostScheduledIds.append(messageId)
+                    }
                 }
-                ayuCreateGhostMirrors(transaction: transaction, accountPeerId: account.peerId, ids: normalIds.compactMap { $0 })
+                if !ghostScheduledIds.isEmpty {
+                    ayuCreateGhostMirrors(transaction: transaction, accountPeerId: account.peerId, ids: ghostScheduledIds)
+                }
             }
 
             return (resultIds, ephemeralMessageIds)

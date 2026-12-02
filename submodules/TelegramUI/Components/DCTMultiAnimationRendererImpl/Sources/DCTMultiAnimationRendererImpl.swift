@@ -955,12 +955,6 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
         if let renderGateObserver = self.renderGateObserver {
             NotificationCenter.default.removeObserver(renderGateObserver)
         }
-        self.displayTimer?.invalidate()
-    }
-
-    deinit {
-        // The timer's target holds the renderer weakly, so a timer left running would fire with nothing to do forever
-        // (#241). Invalidated on the main run loop it was added to; a renderer can be released elsewhere.
         if let displayTimer = self.displayTimer {
             Queue.mainQueue().async {
                 displayTimer.invalidate()

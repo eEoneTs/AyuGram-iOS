@@ -948,12 +948,12 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                         let answerNotDeleted = fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: storeMessages, logTag: "HistoryValidation", logPrefix: "validation", keepingStored: true)
                         let answerToStore = fetchedMessagesWithRecentEdits(transaction: transaction, messages: answerNotDeleted, since: sentAt, logTag: "HistoryValidation", logPrefix: "validation")
                         var validMessageIds = Set<MessageId>()
-                        for var message in storeMessages {
+                        for message in storeMessages {
                             if case let .Id(id) = message.id {
                                 validMessageIds.insert(id)
                             }
                         }
-                        for message in answerToStore {
+                        for var message in answerToStore {
                             if case let .Id(id) = message.id {
                                 validMessageIds.insert(id)
                                 let previousMessage = previous[id] ?? transaction.getMessage(id)

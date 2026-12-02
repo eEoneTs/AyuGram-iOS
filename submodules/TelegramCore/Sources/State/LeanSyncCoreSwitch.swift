@@ -227,7 +227,7 @@ func recordLoginLeanSyncCoreKey(accountManager: AccountManager<TelegramAccountMa
         guard let result, case let .appConfig(appConfigData) = result, let data = JSON(apiJson: appConfigData.config) else {
             return .complete()
         }
-        let enabled = leanSyncCoreKeyEnabled(appConfiguration: AppConfiguration(data: data, hash: appConfigData.hash))
+        let enabled = leanSyncCoreKeyEnabled(appConfiguration: AppConfiguration(sgWebSettings: SGWebSettings.defaultValue, sgGHSettings: SGGHSettings.defaultValue, data: data, hash: appConfigData.hash))
         Logger.shared.log("State", "login: help.getAppConfig answered; ios_lean_sync_core \(enabled), recorded for the account")
         return updateLeanSyncCoreLoginKey(accountManager: accountManager, accountId: accountId, enabled: enabled)
     }

@@ -240,7 +240,6 @@ func managedSynchronizeMarkAllUnseenReactionsOperations(postbox: Postbox, networ
 
 private func synchronizeMarkAllUnseenReactions(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeMarkAllUnseenReactionsOperation) -> Signal<Void, NoError> {
     guard !AyuGramSettings.shared.snapshot.suppressRead else { return .complete() }
-    guard let peer = transaction.getPeer(peerId) else {
     guard let request = messageCounterReadAllRequest(transaction: transaction, network: network, key: MessageCounterKey(peerId: peerId, threadId: operation.threadId, kind: .reaction)) else {
         return .complete()
     }
@@ -310,7 +309,6 @@ func managedSynchronizeMarkAllUnseenPollVotesOperations(postbox: Postbox, networ
 
 private func synchronizeMarkAllUnseenPollVotes(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeMarkAllUnseenReactionsOperation) -> Signal<Void, NoError> {
     guard !AyuGramSettings.shared.snapshot.suppressRead else { return .complete() }
-    guard let peer = transaction.getPeer(peerId) else {
     guard let request = messageCounterReadAllRequest(transaction: transaction, network: network, key: MessageCounterKey(peerId: peerId, threadId: operation.threadId, kind: .pollVote)) else {
         return .complete()
     }

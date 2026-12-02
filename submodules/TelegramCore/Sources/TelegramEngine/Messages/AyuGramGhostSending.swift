@@ -170,7 +170,17 @@ func ayuConsumeGhostMirrors(transaction: Transaction, publishedIds: [MessageId])
         }
         let peerId = id.peerId.toInt64()
         let candidates = list.entries.indices.filter { list.entries[$0].peerId == peerId }
-        guard let index = candidates.first(where: { list.entries[$0].text == message.text }) ?? candidates.min(by: { list.entries[$0].createdAt < list.entries[$1].createdAt }) else {
+        let sameText = candidates.filter { list.entries[$0].text == message.text }
+        let pool = sameText.isEmpty ? candidates : sameText
+        let closest = pool.min(by: { lhs, rhs in
+            let lhsDistance = abs(list.entries[lhs].scheduleTime - message.timestamp)
+            let rhsDistance = abs(list.entries[rhs].scheduleTime - message.timestamp)
+            if lhsDistance != rhsDistance {
+                return lhsDistance < rhsDistance
+            }
+            return list.entries[lhs].createdAt < list.entries[rhs].createdAt
+        })
+        guard let index = closest else {
             remaining.append(id)
             continue
         }

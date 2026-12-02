@@ -150,7 +150,7 @@ public final class AyuGramAppearance {
         }
     }
     public var directory: URL {
-        customDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AyuGramAppearance", isDirectory: true)
+        customDirectory ?? (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appendingPathComponent("AyuGramAppearance", isDirectory: true)
     }
     public var mediaURL: URL? { mediaURL(for: .chatList) }
     public func mediaURL(for scope: AyuGramAppearanceScope) -> URL? {

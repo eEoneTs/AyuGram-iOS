@@ -1132,3 +1132,7 @@
 "Ayu.Designer.Element.balance" = "Баланс";
 "Ayu.Designer.Element.music" = "Музыка";
 "Ayu.Designer.Element.bubbles" = "Пузыри с подарками";
+"Ayu.AIServerHelp" = "Помощь сервера AyuGram";
+"Ayu.AIServerHelpInfo" = "Если стоит свой ключ: вопросы про свежие события, рисование после ошибки твоего ключа и расшифровка голоса (кроме Groq) идут через сервер AyuGram. Выключи, чтобы всё шло только через твой ключ.";
+"Ayu.AIServerHelpOffImage" = "Твой ключ не смог нарисовать картинку, а помощь сервера AyuGram выключена.";
+"Ayu.AIServerHelpOffVoice" = "Расшифровка голоса со своим ключом работает только с Groq. Включи помощь сервера AyuGram или выбери Groq.";

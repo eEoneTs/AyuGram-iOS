@@ -68,7 +68,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp
 }
 
 private enum AyuScreenLink: Equatable {
@@ -270,6 +270,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     let speedKeys = ["Ayu.AITypingSpeedFast", "Ayu.AITypingSpeedNormal", "Ayu.AITypingSpeedSlow"]
     let speedLabel = s(speedKeys[Int(AyuGramAIStreamSettings.typingSpeed)])
     entries.append(.link(id: 456, section: .assistant, link: .aiTypingSpeed, symbol: "gauge.medium", tint: .blue, title: s("Ayu.AITypingSpeed"), label: speedLabel))
+    entries.append(.toggle(id: 4479, section: .assistant, key: .aiServerHelp, symbol: "server.rack", tint: .gray, title: s("Ayu.AIServerHelp"), subtitle: s("Ayu.AIServerHelpInfo"), value: AyuGramAssistantPreferences.serverHelp, enabled: true))
     entries.append(.footer(id: 448, section: .assistant, text: s("Ayu.AIFooter")))
 
     entries.append(.header(id: 500, section: .history, text: s("Ayu.History")))
@@ -364,6 +365,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .styleLearning: AyuGramStyleLearning.enabled = value
     case .aiChatCommand: AyuGramAIStreamSettings.chatCommandEnabled = value
     case .aiSignature: AyuGramAIStreamSettings.signatureEnabled = value
+    case .aiServerHelp: AyuGramAssistantPreferences.serverHelp = value
     case .disableLiquidGlass:
         settings.updateExtra { $0.disableLiquidGlass = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }

@@ -1,5 +1,6 @@
 import Foundation
 import Postbox
+import SGSimpleSettings
 import SwiftSignalKit
 internal import TelegramApi
 import MtProtoKit
@@ -97,6 +98,9 @@ public extension TelegramEngine {
                     continue
                 }
                 if let user = rendered.peer as? TelegramUser, user.botInfo != nil {
+                    continue
+                }
+                if rendered.peer is TelegramSecretChat || rendered.peerId.namespace == Namespaces.Peer.SecretChat || AyuGramHiddenChats.shared.phraseId(for: rendered.peerId.toInt64()) != nil {
                     continue
                 }
                 var found = 0

@@ -15,9 +15,56 @@ enum AyuGramStyleLearning {
     private static var learning = false
     private static var scanning = false
 
+    private struct Store: Codable {
+        var samples: [String]
+        var notes: String
+        var notesBase: Int
+    }
+
+    private static var cached: Store?
+
+    private static var fileURL: URL? {
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("ayugram-style.json")
+    }
+
+    private static func load() -> Store {
+        if let cached = self.cached {
+            return cached
+        }
+        var store = Store(samples: [], notes: "", notesBase: 0)
+        if let url = self.fileURL, let data = try? Data(contentsOf: url), let decoded = try? JSONDecoder().decode(Store.self, from: data) {
+            store = decoded
+        } else {
+            let defaults = UserDefaults.standard
+            store.samples = defaults.stringArray(forKey: samplesKey) ?? []
+            store.notes = defaults.string(forKey: notesKey) ?? ""
+            store.notesBase = defaults.integer(forKey: notesBaseKey)
+            store.samples = store.samples.compactMap { usable($0) }
+            if !store.samples.isEmpty || !store.notes.isEmpty {
+                self.cached = store
+                self.persist(store)
+            }
+        }
+        UserDefaults.standard.removeObject(forKey: samplesKey)
+        UserDefaults.standard.removeObject(forKey: notesKey)
+        UserDefaults.standard.removeObject(forKey: notesBaseKey)
+        self.cached = store
+        return store
+    }
+
+    private static func persist(_ store: Store) {
+        self.cached = store
+        guard let url = self.fileURL, let data = try? JSONEncoder().encode(store) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        ayuGramProtectPrivateFile(url)
+    }
+
     static var enabled: Bool {
         get {
-            return UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+            return UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false
         }
         set {
             UserDefaults.standard.set(newValue, forKey: enabledKey)
@@ -26,22 +73,31 @@ enum AyuGramStyleLearning {
     }
 
     static var samples: [String] {
-        return UserDefaults.standard.stringArray(forKey: samplesKey) ?? []
+        return self.load().samples
+    }
+
+    private static var notesBase: Int {
+        return self.load().notesBase
     }
 
     static var notes: String {
         get {
-            return UserDefaults.standard.string(forKey: notesKey) ?? ""
+            return self.load().notes
         }
         set {
-            let value = String(newValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(900))
-            UserDefaults.standard.set(value, forKey: notesKey)
-            UserDefaults.standard.set(self.samples.count, forKey: notesBaseKey)
+            var store = self.load()
+            store.notes = String(newValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(900))
+            store.notesBase = store.samples.count
+            self.persist(store)
             NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
         }
     }
 
     static func reset() {
+        self.persist(Store(samples: [], notes: "", notesBase: 0))
+        if let url = self.fileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
         UserDefaults.standard.removeObject(forKey: samplesKey)
         UserDefaults.standard.removeObject(forKey: notesKey)
         UserDefaults.standard.removeObject(forKey: notesBaseKey)
@@ -55,6 +111,9 @@ enum AyuGramStyleLearning {
             return nil
         }
         let lower = flat.lowercased()
+        if flat.range(of: "[0-9][0-9 \\-]{2,}[0-9]", options: .regularExpression) != nil || flat.range(of: "[^\\s@]+@[^\\s@]+\\.[a-z]{2,}", options: [.regularExpression, .caseInsensitive]) != nil {
+            return nil
+        }
         if lower.hasPrefix("http") || lower.hasPrefix("/") || lower.contains("://") {
             return nil
         }
@@ -80,7 +139,9 @@ enum AyuGramStyleLearning {
         if list.count > sampleLimit {
             list = Array(list.suffix(sampleLimit))
         }
-        UserDefaults.standard.set(list, forKey: samplesKey)
+        var store = self.load()
+        store.samples = list
+        self.persist(store)
     }
 
     static func scanIfNeeded(context: AccountContext, locale: String) {
@@ -107,7 +168,7 @@ enum AyuGramStyleLearning {
             return
         }
         let all = self.samples
-        let base = UserDefaults.standard.integer(forKey: notesBaseKey)
+        let base = self.notesBase
         let fresh = self.notes.isEmpty ? all.count >= 20 : all.count - base >= 40 || (base > all.count && all.count >= 20)
         guard fresh else {
             return

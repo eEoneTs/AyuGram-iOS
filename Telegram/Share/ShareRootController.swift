@@ -30,7 +30,9 @@ class ShareRootController: UIViewController {
             let languagesCategory = "ios"
 
             let appGroupName = sgAppGroupIdentifier()
-            try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+            guard (try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))) != nil else {
+                return
+            }
             let maybeAppGroupUrl = sgAppGroupContainerURL(appGroupName)
 
             guard let appGroupUrl = maybeAppGroupUrl else {

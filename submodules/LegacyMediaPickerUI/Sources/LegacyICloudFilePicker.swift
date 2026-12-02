@@ -45,7 +45,23 @@ private final class DocumentPickerHostViewController: UIViewController {
     }
 }
 
+private func cleanupPickedDocuments() {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("AyuPickedDocuments", isDirectory: true)
+    guard let items = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else {
+        return
+    }
+    let limit = Date().addingTimeInterval(-3600.0)
+    for item in items {
+        let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date.distantPast
+        if modified < limit {
+            try? fileManager.removeItem(at: item)
+        }
+    }
+}
+
 private func copyPickedDocumentToTemp(_ url: URL) -> URL {
+    cleanupPickedDocuments()
     let accessed = url.startAccessingSecurityScopedResource()
     defer {
         if accessed {

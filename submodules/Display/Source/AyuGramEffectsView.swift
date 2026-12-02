@@ -269,6 +269,9 @@ public final class AyuGramEffectsView: UIView {
         }
         self.displayLink?.invalidate()
         self.snowman?.remove()
+        if let touchObserver = self.touchObserver {
+            touchObserver.view?.removeGestureRecognizer(touchObserver)
+        }
     }
 
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

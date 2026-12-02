@@ -11,19 +11,19 @@ import SGSimpleSettings
 import SGStrings
 
 private enum AyuEffectsSection: Int32 {
-    case master, background, grain, bubbles, animations, interface
+    case master, background, grain, bubbles, glassClarity, glassBlur, animations, interface
 }
 
 private enum AyuEffectsToggle: Equatable {
-    case enabled, aurora, parallax, ripple, glow, glass, textReveal, avatarRings, profileBubbles
+    case enabled, aurora, parallax, ripple, glow, glass, glassPhysics, textReveal, avatarRings, profileBubbles
 }
 
 private enum AyuEffectsPicker: Equatable {
-    case deleteStyle, sendStyle, ringColor, profileExtras
+    case deleteStyle, sendStyle, ringColor, profileExtras, glassStyle
 }
 
 private enum AyuEffectsSlider: Equatable {
-    case grain
+    case grain, glassClarity, glassBlur
 }
 
 private enum AyuEffectsTint: Equatable {
@@ -188,6 +188,15 @@ private func ayuEffectsEntries(data: PresentationData, effects: AyuGramEffectsSe
     entries.append(.header(id: 500, section: .bubbles, text: s("Ayu.Effects.BubblesSection")))
     entries.append(.toggle(id: 510, section: .bubbles, key: .glow, symbol: "light.max", tint: .pink, title: s("Ayu.Effects.BubbleGlow"), subtitle: s("Ayu.Effects.BubbleGlowInfo"), value: effects.bubbleGlow, enabled: on))
     entries.append(.toggle(id: 520, section: .bubbles, key: .glass, symbol: "bubble.left.and.bubble.right.fill", tint: .teal, title: s("Ayu.Effects.GlassBubbles"), subtitle: s("Ayu.Effects.GlassBubblesInfo"), value: effects.glassBubbles, enabled: on))
+    if on && effects.glassBubbles {
+        entries.append(.picker(id: 522, section: .bubbles, key: .glassStyle, symbol: "circle.lefthalf.filled", tint: .blue, title: s("Ayu.Effects.GlassStyle"), label: s(effects.glassTinted ? "Ayu.Effects.GlassStyle.Tinted" : "Ayu.Effects.GlassStyle.Clear"), enabled: true))
+        entries.append(.toggle(id: 524, section: .bubbles, key: .glassPhysics, symbol: "hand.tap.fill", tint: .purple, title: s("Ayu.Effects.GlassPhysics"), subtitle: s("Ayu.Effects.GlassPhysicsInfo"), value: effects.glassPhysics, enabled: true))
+        entries.append(.header(id: 530, section: .glassClarity, text: s("Ayu.Effects.GlassClarity")))
+        entries.append(.slider(id: 531, section: .glassClarity, key: .glassClarity, value: ayuEffectsPercent(effects.glassClarity)))
+        entries.append(.header(id: 540, section: .glassBlur, text: s("Ayu.Effects.GlassBlur")))
+        entries.append(.slider(id: 541, section: .glassBlur, key: .glassBlur, value: ayuEffectsPercent(effects.glassBlur)))
+        entries.append(.footer(id: 542, section: .glassBlur, text: s("Ayu.Effects.GlassTuneInfo")))
+    }
 
     entries.append(.header(id: 600, section: .animations, text: s("Ayu.Effects.AnimationsSection")))
     entries.append(.picker(id: 610, section: .animations, key: .deleteStyle, symbol: "trash.fill", tint: .red, title: s("Ayu.Effects.DeleteStyle"), label: s(ayuEffectsDeleteKey(effects.deleteStyle)), enabled: on))
@@ -242,6 +251,7 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
             case .ripple: effects.backgroundRipple = value
             case .glow: effects.bubbleGlow = value
             case .glass: effects.glassBubbles = value
+            case .glassPhysics: effects.glassPhysics = value
             case .textReveal: effects.incomingTextReveal = value
             case .avatarRings: effects.avatarRings = value
             case .profileBubbles: effects.profileBubbles = value
@@ -265,6 +275,10 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
             })
         case .profileExtras:
             pushController?(ayuGramProfileExtrasController(context: context))
+        case .glassStyle:
+            ayuEffectsPresentChoice(context: context, present: presentController, options: [true, false], current: effects.glassTinted, title: { i18n($0 ? "Ayu.Effects.GlassStyle.Tinted" : "Ayu.Effects.GlassStyle.Clear", locale) }, select: { value in
+                AyuGramSettings.shared.updateEffects { $0.glassTinted = value }
+            })
         }
     }, slide: { key, value in
         let fraction = Double(max(0, min(100, value))) / 100.0
@@ -273,6 +287,14 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
         case .grain:
             if ayuEffectsPercent(effects.gradientGrain) != value {
                 AyuGramSettings.shared.updateEffects { $0.gradientGrain = fraction }
+            }
+        case .glassClarity:
+            if ayuEffectsPercent(effects.glassClarity) != value {
+                AyuGramSettings.shared.updateEffects { $0.glassClarity = fraction }
+            }
+        case .glassBlur:
+            if ayuEffectsPercent(effects.glassBlur) != value {
+                AyuGramSettings.shared.updateEffects { $0.glassBlur = fraction }
             }
         }
     })

@@ -1080,3 +1080,11 @@
 "Ayu.Hidden.Revealed" = "Скрытые чаты показаны";
 "Ayu.Hidden.Conceal" = "Скрыть секретные чаты";
 "Ayu.Hidden.Info" = "Скрытые чаты пропадают из списка, папок, поиска и уведомлений. Чтобы их показать, введи секретную фразу в поиске по чатам. Под каждой фразой свой набор чатов. При сворачивании приложения они снова прячутся. Всё хранится только на этом устройстве.";
+"Ayu.Effects.GlassStyle" = "Вид стекла";
+"Ayu.Effects.GlassStyle.Tinted" = "Тонированное";
+"Ayu.Effects.GlassStyle.Clear" = "Прозрачное";
+"Ayu.Effects.GlassPhysics" = "Физика жидкого стекла";
+"Ayu.Effects.GlassPhysicsInfo" = "Пузырь пружинит под пальцем и тянется за ним";
+"Ayu.Effects.GlassClarity" = "Прозрачность стекла";
+"Ayu.Effects.GlassBlur" = "Размытие обоев";
+"Ayu.Effects.GlassTuneInfo" = "Как в настройках Liquid Glass на iPhone: тонированное стекло плотнее и читаемее, прозрачное сильнее пропускает обои.";

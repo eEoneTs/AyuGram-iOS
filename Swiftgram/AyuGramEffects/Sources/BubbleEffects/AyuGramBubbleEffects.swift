@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SGSimpleSettings
 
 public protocol AyuGramBubbleEffectsHost: AnyObject {
     func ayuGramBubbleEffectsDidChange()
@@ -8,8 +9,20 @@ public protocol AyuGramBubbleEffectsHost: AnyObject {
 public enum AyuGramBubbleEffects {
     public static let glowRadius: CGFloat = 9.0
     public static let glowPadding: CGFloat = 16.0
-    public static let glassFillAlpha: CGFloat = 0.46
-    public static let glassBlurRadius: CGFloat = 14.0
+    public static var glassFillAlpha: CGFloat {
+        let settings = AyuGramEffectsRuntime.settings
+        let base = CGFloat(1.0 - max(0.0, min(1.0, settings.glassClarity)))
+        let scaled = settings.glassTinted ? base : base * 0.55
+        return max(0.03, min(0.96, scaled))
+    }
+
+    public static var glassBlurRadius: CGFloat {
+        return 1.0 + CGFloat(max(0.0, min(1.0, AyuGramEffectsRuntime.settings.glassBlur))) * 30.0
+    }
+
+    public static var glassTinted: Bool {
+        return AyuGramEffectsRuntime.settings.glassTinted
+    }
 
     private static let hosts = NSHashTable<AnyObject>.weakObjects()
     private static var observer: AyuGramEffectsObserver?

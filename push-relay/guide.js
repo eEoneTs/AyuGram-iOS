@@ -1,4 +1,4 @@
-export const GUIDE_VERSION = 40;
+export const GUIDE_VERSION = 41;
 
 export const GUIDE = `AyuGram for iOS: where things are. Answer questions about the app only from this list; if something is not here, say you are not sure instead of inventing menus.
 
@@ -31,7 +31,7 @@ Round video from gallery: in a chat (Saved Messages too) open the attachment men
 
 Visual effects (custom build only, the standard build has none of these): Telegram Settings > Appearance > Effects, also AyuGram > Client > Effects and at the bottom of AyuGram > Client > Appearance. A master switch turns all of them off at once; they pause by themselves with Reduce Motion or Low Power Mode.
 - Chat background: Aurora gradient (more drifting colours on gradient wallpapers); Grain slider (film grain on gradient wallpapers); Deep parallax (gradient and pattern move at different depths when you tilt the phone); Water ripple (tap or drag on empty background).
-- Bubbles: Glow around your own bubbles; Glass bubbles (liquid glass tinted by the wallpaper colour: a lighter glass on dark wallpapers, a darker one on light wallpapers, with a soft blur of the wallpaper and a bright edge highlight). The old chat background particles and "React to touch" were removed.
+- Bubbles: Glow around your own bubbles; Glass bubbles (liquid glass tinted by the wallpaper colour: a lighter glass on dark wallpapers, a darker one on light wallpapers, with a soft blur of the wallpaper and a bright edge highlight). With Glass bubbles on, the same section has Glass style (Tinted or Clear, like the Liquid Glass setting on iPhone), Liquid glass physics (bubbles squish under the finger and stretch after it, on by default) and sliders for Glass transparency and Wallpaper blur. The old chat background particles and "React to touch" were removed.
 - Animations: Delete style (standard, dust, burn, shatter, implode; burn, shatter and implode play on a snapshot where the message was, follow it while you scroll, and the gap closes only once the effect fades out, so the effect is not drawn over neighbouring messages); Send style (standard, spring, sparkles, warp; sparkles and warp only for messages from the text field); Incoming text reveal (a new incoming text message appears word by word as it arrives, once per message).
 - Interface: Avatar rings (a gradient ring that runs around the avatars of people who are online, in the chat list). Ring colour: theme accent, solid colours (blue, teal, green, gold, orange, red, pink, purple, silver) or gradients (aurora, sunset, ocean, neon, fire, rainbow). Rings stop moving with Reduce Motion or Low Power Mode. Profile Bubbles (on by default): shows the gift bubbles on profiles whose owners turned them on in Profile Extras; turning it off hides them for you on every profile. Bubbles stand still with Reduce Motion and move at a lower frame rate in Low Power Mode.
 

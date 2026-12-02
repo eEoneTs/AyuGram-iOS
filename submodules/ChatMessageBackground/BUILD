@@ -18,6 +18,7 @@ swift_library(
     	"//submodules/WallpaperBackgroundNode:WallpaperBackgroundNode",
     	"//submodules/AppBundle:AppBundle",
         "//Swiftgram/AyuGramEffects:AyuGramEffects",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
     ],
     visibility = [
         "//visibility:public",

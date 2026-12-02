@@ -1451,6 +1451,34 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     override public func didLoad() {
         super.didLoad()
         
+        let ayuGlassRecognizer = AyuGramGlassPressRecognizer()
+        var ayuGlassStart = CGPoint()
+        ayuGlassRecognizer.began = { [weak self] point in
+            guard let self, AyuGramGlassPhysics.isEnabled, self.backgroundNode.supernode != nil else {
+                return false
+            }
+            let local = self.view.convert(point, to: self.backgroundNode.view)
+            guard self.backgroundNode.view.bounds.contains(local) else {
+                return false
+            }
+            ayuGlassStart = point
+            AyuGramGlassPhysics.press(layers: [self.backgroundWallpaperNode.layer, self.backgroundNode.layer, self.shadowNode.layer], at: point, in: self.view)
+            return true
+        }
+        ayuGlassRecognizer.moved = { [weak self] point in
+            guard let self else {
+                return
+            }
+            AyuGramGlassPhysics.drag(layers: [self.backgroundWallpaperNode.layer, self.backgroundNode.layer, self.shadowNode.layer], from: ayuGlassStart, to: point, in: self.view)
+        }
+        ayuGlassRecognizer.ended = { [weak self] in
+            guard let self else {
+                return
+            }
+            AyuGramGlassPhysics.release(layers: [self.backgroundWallpaperNode.layer, self.backgroundNode.layer, self.shadowNode.layer])
+        }
+        self.view.addGestureRecognizer(ayuGlassRecognizer)
+        
         let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapLongTapOrDoubleTapGesture(_:)))
         recognizer.tapActionAtPoint = { [weak self] point in
             if let strongSelf = self {

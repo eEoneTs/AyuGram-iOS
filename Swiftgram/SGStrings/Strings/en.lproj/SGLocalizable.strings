@@ -1085,3 +1085,11 @@
 "Ayu.Hidden.Revealed" = "Hidden chats are shown";
 "Ayu.Hidden.Conceal" = "Hide secret chats";
 "Ayu.Hidden.Info" = "Hidden chats disappear from the chat list, folders, search and notifications. To show them, type your secret phrase in chat search. Each phrase has its own set of chats. They hide again when the app goes to the background. Everything is stored only on this device.";
+"Ayu.Effects.GlassStyle" = "Glass style";
+"Ayu.Effects.GlassStyle.Tinted" = "Tinted";
+"Ayu.Effects.GlassStyle.Clear" = "Clear";
+"Ayu.Effects.GlassPhysics" = "Liquid glass physics";
+"Ayu.Effects.GlassPhysicsInfo" = "Bubbles squish under your finger and stretch after it";
+"Ayu.Effects.GlassClarity" = "Glass transparency";
+"Ayu.Effects.GlassBlur" = "Wallpaper blur";
+"Ayu.Effects.GlassTuneInfo" = "Like the Liquid Glass setting on iPhone: tinted glass is denser and easier to read, clear glass lets more of the wallpaper through.";

@@ -556,7 +556,9 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
         var tintImage: UIImage?
         if let mask, let glassStyle {
             highlightImage = AyuGramBubbleEffects.glassHighlightImage(mask: mask, isDarkWallpaper: glassStyle.isDarkWallpaper)
-            tintImage = AyuGramBubbleEffects.glassTintImage(mask: mask)
+            if AyuGramBubbleEffects.glassTinted {
+                tintImage = AyuGramBubbleEffects.glassTintImage(mask: mask)
+            }
         }
 
         if let tintImage, let glassStyle {
@@ -600,9 +602,12 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
 
         self.ayuGramUpdateGlassBlur(mask: glass ? mask : nil, frame: imageFrame)
 
-        if glass != self.ayuGramGlassFillApplied {
+        if glass || glass != self.ayuGramGlassFillApplied {
             self.ayuGramGlassFillApplied = glass
-            self.imageView?.alpha = glass ? AyuGramBubbleEffects.glassFillAlpha : 1.0
+            let fillAlpha = glass ? AyuGramBubbleEffects.glassFillAlpha : 1.0
+            if let imageView = self.imageView, imageView.alpha != fillAlpha {
+                imageView.alpha = fillAlpha
+            }
         }
 
         self.backdropNode?.setAyuGramGlass(glass)
@@ -625,13 +630,11 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
         let portal: PortalView
         if let current = self.ayuGramGlassPortal {
             portal = current
+            ayuGramUpdateGlassBlurRadius(portal.view.layer)
         } else if let created = backgroundNode.makeFreeBackground() {
             portal = created
             portal.view.isUserInteractionEnabled = false
-            if let blurFilter = CALayer.blur() {
-                blurFilter.setValue(AyuGramBubbleEffects.glassBlurRadius as NSNumber, forKey: "inputRadius")
-                portal.view.layer.filters = [blurFilter]
-            }
+            ayuGramUpdateGlassBlurRadius(portal.view.layer)
             self.ayuGramGlassPortal = portal
             self.ayuGramGlassPortalSource = backgroundNode
         } else {
@@ -675,6 +678,21 @@ extension ChatMessageBackground: AyuGramBubbleEffectsHost {
             blurView.removeFromSuperview()
         }
     }
+}
+
+private let ayuGramAppliedBlurRadius = NSMapTable<CALayer, NSNumber>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+
+private func ayuGramUpdateGlassBlurRadius(_ layer: CALayer) {
+    let radius = AyuGramBubbleEffects.glassBlurRadius
+    if let current = ayuGramAppliedBlurRadius.object(forKey: layer), abs(CGFloat(current.doubleValue) - radius) < 0.01 {
+        return
+    }
+    guard let blurFilter = CALayer.blur() else {
+        return
+    }
+    blurFilter.setValue(radius as NSNumber, forKey: "inputRadius")
+    layer.filters = [blurFilter]
+    ayuGramAppliedBlurRadius.setObject(NSNumber(value: Double(radius)), forKey: layer)
 }
 
 public final class ChatMessageShadowNode: ASDisplayNode {
@@ -986,11 +1004,13 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
         guard wantsPortal, let backgroundNode = self.backgroundNode else {
             return
         }
+        if let portal = self.ayuGramGlassPortal, AyuGramEffectsRuntime.continuousEffectsAllowed {
+            ayuGramUpdateGlassBlurRadius(portal.view.layer)
+        }
         if self.ayuGramGlassPortal == nil, let portal = backgroundNode.makeFreeBackground() {
             portal.view.isUserInteractionEnabled = false
-            if AyuGramEffectsRuntime.continuousEffectsAllowed, let blurFilter = CALayer.blur() {
-                blurFilter.setValue(AyuGramBubbleEffects.glassBlurRadius as NSNumber, forKey: "inputRadius")
-                portal.view.layer.filters = [blurFilter]
+            if AyuGramEffectsRuntime.continuousEffectsAllowed {
+                ayuGramUpdateGlassBlurRadius(portal.view.layer)
             }
             self.ayuGramGlassPortal = portal
             self.ayuGramGlassPortalSource = backgroundNode

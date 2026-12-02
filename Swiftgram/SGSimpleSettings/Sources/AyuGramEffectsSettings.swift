@@ -44,6 +44,10 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
 
     public var bubbleGlow = false
     public var glassBubbles = false
+    public var glassTinted = true
+    public var glassClarity: Double = 0.54
+    public var glassBlur: Double = 0.43
+    public var glassPhysics = true
 
     public var deleteStyle: DeleteStyle = .standard
     public var sendStyle: SendStyle = .standard
@@ -66,6 +70,10 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
         self.backgroundRipple = try container.decodeIfPresent(Bool.self, forKey: .backgroundRipple) ?? defaults.backgroundRipple
         self.bubbleGlow = try container.decodeIfPresent(Bool.self, forKey: .bubbleGlow) ?? defaults.bubbleGlow
         self.glassBubbles = try container.decodeIfPresent(Bool.self, forKey: .glassBubbles) ?? defaults.glassBubbles
+        self.glassTinted = try container.decodeIfPresent(Bool.self, forKey: .glassTinted) ?? defaults.glassTinted
+        self.glassClarity = try container.decodeIfPresent(Double.self, forKey: .glassClarity) ?? defaults.glassClarity
+        self.glassBlur = try container.decodeIfPresent(Double.self, forKey: .glassBlur) ?? defaults.glassBlur
+        self.glassPhysics = try container.decodeIfPresent(Bool.self, forKey: .glassPhysics) ?? defaults.glassPhysics
         self.deleteStyle = (try? container.decodeIfPresent(DeleteStyle.self, forKey: .deleteStyle)) ?? defaults.deleteStyle
         self.sendStyle = (try? container.decodeIfPresent(SendStyle.self, forKey: .sendStyle)) ?? defaults.sendStyle
         self.incomingTextReveal = try container.decodeIfPresent(Bool.self, forKey: .incomingTextReveal) ?? defaults.incomingTextReveal
@@ -80,6 +88,7 @@ public struct AyuGramEffectsSettings: Codable, Equatable {
     public var activeBackgroundRipple: Bool { enabled && backgroundRipple }
     public var activeBubbleGlow: Bool { enabled && bubbleGlow }
     public var activeGlassBubbles: Bool { enabled && glassBubbles }
+    public var activeGlassPhysics: Bool { enabled && glassBubbles && glassPhysics }
     public var activeDeleteStyle: DeleteStyle { enabled ? deleteStyle : .standard }
     public var activeSendStyle: SendStyle { enabled ? sendStyle : .standard }
     public var activeIncomingTextReveal: Bool { enabled && incomingTextReveal }

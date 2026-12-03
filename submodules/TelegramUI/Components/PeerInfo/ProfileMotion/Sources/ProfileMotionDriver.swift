@@ -9,16 +9,60 @@ public final class ProfileMotionDriver {
     private let motion: ProfileMotion
     private var link: SharedDisplayLinkDriver.Link?
     private var lastTime: Double?
+    private var observers: [NSObjectProtocol] = []
+
+    public var limitsFrameRate = false {
+        didSet {
+            if self.limitsFrameRate != oldValue {
+                self.restartLink()
+            }
+        }
+    }
 
     public init(motion: ProfileMotion) {
         self.motion = motion
         motion.needsFrames = { [weak self] in
             self?.wake()
         }
+        let names: [Notification.Name] = [
+            ProcessInfo.thermalStateDidChangeNotification,
+            Notification.Name.NSProcessInfoPowerStateDidChange
+        ]
+        for name in names {
+            self.observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self, self.limitsFrameRate else {
+                    return
+                }
+                self.restartLink()
+            }))
+        }
     }
 
     deinit {
+        for observer in self.observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         self.link?.invalidate()
+    }
+
+    private var framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond {
+        guard self.limitsFrameRate else {
+            return .max
+        }
+        let processInfo = ProcessInfo.processInfo
+        if processInfo.isLowPowerModeEnabled || processInfo.thermalState == .serious || processInfo.thermalState == .critical {
+            return .fps(30)
+        }
+        return .fps(60)
+    }
+
+    private func restartLink() {
+        guard let link = self.link else {
+            return
+        }
+        link.invalidate()
+        self.link = nil
+        self.wake()
     }
 
     /// Runs the link if a channel moves. `ProfileMotion.animate` calls it.
@@ -28,7 +72,7 @@ public final class ProfileMotionDriver {
         }
         // The first frame advances nothing: the motion starts on screen where it starts.
         self.lastTime = nil
-        self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+        self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, { [weak self] _ in
             self?.frame(at: SharedDisplayLinkDriver.shared.lastTargetTimestamp ?? CACurrentMediaTime())
         })
     }

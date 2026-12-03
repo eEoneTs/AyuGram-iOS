@@ -2803,7 +2803,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     /// first decision.
     func latchChatListV2(appConfiguration: AppConfiguration, accountId: AccountRecordId) -> Bool {
         return self.chatListV2Latch.decide {
-            let debugOptOut = self.immediateExperimentalUISettings.chatListLegacy
+            let debugOptOut = self.immediateExperimentalUISettings.chatListLegacy || !AyuGramSettings.chatListV2AtLaunch
             let serverKillswitch = ChatListV2Switch.serverKillswitch(hasServerConfiguration: appConfiguration.data != nil, appConfigurationValue: { key in
                 return appConfiguration.data?[key]
             })
@@ -5662,7 +5662,11 @@ private func profileScreenRoute(context: AccountContext, peer: EnginePeer) -> Pr
     let appConfigurationValue: (String) -> Any? = { key in
         return context.getAppConfigValue(key)
     }
-    if ProfileV2Killswitch.opensProfileV2(debugFlag: context.sharedContext.immediateExperimentalUISettings.profileV2, botHasProfileWidget: false, appConfigurationValue: appConfigurationValue) {
+    if AyuGramProfileDesigner.shared.activePeerId != nil && peer.id == context.account.peerId {
+        return .today
+    }
+    let profileV2Enabled = AyuGramSettings.shared.extra.profileV2 || context.sharedContext.immediateExperimentalUISettings.profileV2
+    if ProfileV2Killswitch.opensProfileV2(debugFlag: profileV2Enabled, botHasProfileWidget: false, appConfigurationValue: appConfigurationValue) {
         return .v2
     }
     if case let .user(user) = peer, user.botInfo != nil, ProfileV2Killswitch.opensProfileV2(debugFlag: false, botHasProfileWidget: true, appConfigurationValue: appConfigurationValue) {

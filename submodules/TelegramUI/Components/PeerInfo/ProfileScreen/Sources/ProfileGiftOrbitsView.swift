@@ -181,6 +181,15 @@ public final class ProfileGiftOrbitsView {
             }
         }
     }
+    public var allowsLens = true {
+        didSet {
+            if self.allowsLens != oldValue {
+                for drop in self.drops.values {
+                    drop.suppressesLens = !self.allowsLens
+                }
+            }
+        }
+    }
     private var observers: [NSObjectProtocol] = []
     private var isAppActive = true
     /// The orbits' own ticker asks for frames (the page's springs may run while it does not, 8a review I2).
@@ -293,7 +302,7 @@ public final class ProfileGiftOrbitsView {
                     // spec's "as a layout re-bakes the header").
                     self.prepareDrops()
                     for drop in self.drops.values {
-                        drop.suppressesLens = false
+                        drop.suppressesLens = !self.allowsLens
                     }
                     dropBake.bake.resimulate(from: CACurrentMediaTime() - dropBake.begin, ids: gifts.map(\.id))
                     self.installDropBake(dropBake)
@@ -301,7 +310,7 @@ public final class ProfileGiftOrbitsView {
                     // Held until now (no open ran, Reduce Motion) or live already: today's spring-in.
                     self.orbit.setIds(gifts.map(\.id))
                     for drop in self.drops.values {
-                        drop.suppressesLens = false
+                        drop.suppressesLens = !self.allowsLens
                     }
                 }
             }
@@ -461,7 +470,7 @@ public final class ProfileGiftOrbitsView {
         // Making the lenses is cheap (under 0.1 ms each on K2); the hand-off's cost is its commit, the drops' Metal
         // passes at their handed size.
         for drop in self.drops.values {
-            drop.suppressesLens = false
+            drop.suppressesLens = !self.allowsLens
             drop.fadeInLens(duration: 0.2)
         }
         let fade = CABasicAnimation(keyPath: "opacity")
@@ -973,6 +982,7 @@ public final class ProfileGiftOrbitsView {
                 ProfileGiftOrbitsView.keepSurface(of: drop, ringIndex: m.ringIndex)
             } else if let gift = giftsById[m.id] {
                 drop = ProfileGiftDropView(context: self.context, gift: gift, surface: profileGiftDropSurface(ringIndex: m.ringIndex))
+                drop.suppressesLens = !self.allowsLens
                 self.drops[m.id] = drop
             } else {
                 continue

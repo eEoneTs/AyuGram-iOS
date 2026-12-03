@@ -1154,3 +1154,7 @@
 "Settings.CombinedMediaViewer.Notice" = "Swipe between photos, videos and GIFs together when opening media in a chat.";
 "Settings.videoControlsInFooter" = "Bottom Video Controls";
 "Settings.HideAccountInNotifications" = "Hide Account in Notifications";
+"Ayu.ProfileV2" = "New Profile";
+"Ayu.ProfileV2Info" = "Telegram 13.5 profile screen. Turn off for the classic profile with AyuGram bubbles, cover and designer.";
+"Ayu.ChatListV2" = "New Chat List";
+"Ayu.ChatListV2Info" = "Telegram 13.5 chat list. AyuGram assistant, Ghost Mode button and hidden stories work only in the classic list. Applies after restart.";

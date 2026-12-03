@@ -244,11 +244,12 @@ func ayuGramOpenProfileDesigner(context: AccountContext, push: @escaping (ViewCo
                     return
                 }
                 Task { @MainActor in
-                    guard let controller = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                    AyuGramProfileDesigner.shared.begin(peerId: rawId, layout: baseStyle.layout ?? [:])
+                    guard let controller = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .myProfile, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                        AyuGramProfileDesigner.shared.end()
                         showError("Ayu.Designer.LoadFailed")
                         return
                     }
-                    AyuGramProfileDesigner.shared.begin(peerId: rawId, layout: baseStyle.layout ?? [:])
                     push(controller)
                     let panel = AyuProfileDesignerPanel(locale: locale, theme: presentationData.theme)
                     let layoutPanel: () -> Void = { [weak panel, weak controller] in

@@ -738,6 +738,18 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
     }
     
+    private var ayuOrbitsWantsVisible = false
+
+    override func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        self.ayuOrbits?.isPageVisible = self.ayuOrbitsWantsVisible
+    }
+
+    override func didExitHierarchy() {
+        super.didExitHierarchy()
+        self.ayuOrbits?.isPageVisible = false
+    }
+
     override func didLoad() {
         super.didLoad()
         self.ayuDesignerObserver = NotificationCenter.default.addObserver(forName: AyuGramProfileDesigner.didChange, object: nil, queue: .main, using: { [weak self] _ in
@@ -1816,9 +1828,21 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             break
         }
         
+        let ayuFitTitle: (MultiScaleTextState.Attributes) -> MultiScaleTextState.Attributes = { attributes in
+            let available = titleConstrainedSize.width
+            let measured = ceil((titleStringText as NSString).size(withAttributes: [.font: attributes.font]).width)
+            guard available > 1.0, measured > available else {
+                return attributes
+            }
+            let pointSize = attributes.font.pointSize
+            let fitted = max(floor(pointSize * 0.55), floor(pointSize * available / measured))
+            var result = attributes
+            result.font = attributes.font.withSize(fitted)
+            return result
+        }
         let titleNodeLayout = self.titleNode.updateLayout(attributedText: NSAttributedString(string: titleStringText), accessibilityText: titleAccessibilityText, states: [
-            TitleNodeStateRegular: MultiScaleTextState(attributes: titleAttributes, constrainedSize: titleConstrainedSize),
-            TitleNodeStateExpanded: MultiScaleTextState(attributes: smallTitleAttributes, constrainedSize: titleConstrainedSize)
+            TitleNodeStateRegular: MultiScaleTextState(attributes: ayuFitTitle(titleAttributes), constrainedSize: titleConstrainedSize),
+            TitleNodeStateExpanded: MultiScaleTextState(attributes: ayuFitTitle(smallTitleAttributes), constrainedSize: titleConstrainedSize)
         ], mainState: TitleNodeStateRegular)
         
         var subtitleRatingSize: CGSize?
@@ -3258,8 +3282,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 orbits = current
             } else {
                 let driver = ProfileMotionDriver(motion: self.ayuOrbitsMotion)
+                driver.limitsFrameRate = true
                 self.ayuOrbitsDriver = driver
                 orbits = ProfileGiftOrbitsView(context: self.context, motion: self.ayuOrbitsMotion)
+                orbits.allowsLens = false
                 orbits.onTap = { [weak self] id in
                     guard let self, let item = self.ayuOrbitItems[id], case let .unique(uniqueGift) = item.gift.gift else {
                         return
@@ -3334,7 +3360,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             let bubblesAlpha: CGFloat = self.isAvatarExpanded ? 0.0 : backgroundBannerAlpha
             navigationTransition.updateAlpha(layer: orbits.backContainer.layer, alpha: bubblesAlpha)
             navigationTransition.updateAlpha(layer: orbits.frontContainer.layer, alpha: bubblesAlpha)
-            orbits.isPageVisible = bubblesAlpha > 0.0
+            self.ayuOrbitsWantsVisible = bubblesAlpha > 0.0
+            orbits.isPageVisible = self.ayuOrbitsWantsVisible && self.isNodeLoaded && self.view.window != nil
         } else if let orbits = self.ayuOrbits {
             self.ayuOrbits = nil
             self.ayuOrbitItems = [:]

@@ -375,3 +375,7 @@
 "Ayu.Market.OpenSettings" = "Open settings";
 "Ayu.Market.TranslatedShowOriginal" = "Translated · Show original";
 "Ayu.Market.ShowTranslation" = "Show translation";
+"Settings.CombinedMediaViewer" = "Combined Media Viewer";
+"Settings.CombinedMediaViewer.Notice" = "Swipe between photos, videos and GIFs together when opening media in a chat.";
+"Settings.videoControlsInFooter" = "פקדי וידאו למטה";
+"Settings.HideAccountInNotifications" = "Hide Account in Notifications";

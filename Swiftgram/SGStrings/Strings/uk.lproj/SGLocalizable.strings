@@ -1022,3 +1022,7 @@
 "Ayu.Market.OpenSettings" = "Налаштування";
 "Ayu.Market.TranslatedShowOriginal" = "Перекладено · Показати оригінал";
 "Ayu.Market.ShowTranslation" = "Показати переклад";
+"Settings.CombinedMediaViewer" = "Спільний перегляд медіа";
+"Settings.CombinedMediaViewer.Notice" = "Гортати фото, відео та GIF разом під час відкриття медіа в чаті.";
+"Settings.videoControlsInFooter" = "Кнопки відео внизу";
+"Settings.HideAccountInNotifications" = "Приховати акаунт у сповіщеннях";

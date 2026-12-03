@@ -2,6 +2,10 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
 load("@build_bazel_rules_apple//apple/testing/default_runner:ios_test_runner.bzl", "ios_test_runner")
 
+sgsrcs = [
+    "//Swiftgram/SGGalleryUIExtensions:SGGalleryUIExtensions",
+]
+
 sgdeps = [
     "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
     "//Swiftgram/SGStrings:SGStrings"
@@ -10,7 +14,7 @@ sgdeps = [
 swift_library(
     name = "GalleryUI",
     module_name = "GalleryUI",
-    srcs = glob([
+    srcs = sgsrcs + glob([
 		"Sources/**/*.swift",
     ]),
     copts = [

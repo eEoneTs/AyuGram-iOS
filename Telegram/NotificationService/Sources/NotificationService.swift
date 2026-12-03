@@ -38,6 +38,9 @@ private var MENTION_AND_REPLY_ACTION: String {
 private var MENTION_AND_REPLY_ACTION_EXCEPTIONS: [String: String] {
     return (groupUserDefaults?.dictionary(forKey: "mentionsAndRepliesNotificationsExceptions") as? [String: String]) ?? [:]
 }
+private var sgHideAccountInNotifications: Bool {
+    return groupUserDefaults?.bool(forKey: "hideAccountInNotifications") ?? false
+}
 
 private func sgIsPinnedNotification(payload: [String: Any], aps: [String: Any]) -> Bool {
     var locKeys: [String] = []
@@ -1050,7 +1053,7 @@ private final class NotificationServiceHandler {
                 // extension runs out of time, already names the account. Only when it is named:
                 // every transaction here takes the database write lock the app may hold.
                 let recipientAccountName: Signal<String?, NoError>
-                if notificationsNameRecipientAccount(records: records.records, notificationsFromAllAccounts: inAppNotificationSettings.displayNotificationsFromAllAccounts, isCurrentAccount: isCurrentAccount) {
+                if notificationsNameRecipientAccount(records: records.records, notificationsFromAllAccounts: inAppNotificationSettings.displayNotificationsFromAllAccounts, isCurrentAccount: isCurrentAccount) && !sgHideAccountInNotifications {
                     recipientAccountName = stateManager.postbox.transaction { transaction -> String? in
                         return notificationRecipientAccountName(accountPeer: transaction.getPeer(accountPeerId).flatMap(EnginePeer.init))
                     }

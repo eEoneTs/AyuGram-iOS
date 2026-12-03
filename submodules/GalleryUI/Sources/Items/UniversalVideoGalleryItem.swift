@@ -1281,6 +1281,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         if !self.controlsVisibility() || hideControls {
             playbackControlsIsVisible = false
         }
+        playbackControlsIsVisible = playbackControlsIsVisible && !sgVideoControlsInFooterEnabled
         
         let playbackControlsSize = self.playbackControls.update(
             transition: ComponentTransition(transition),
@@ -3707,7 +3708,25 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     }
                 }
             } else {
+                let sgVideoControlItems = sgVideoControlsInFooterMenuItems(
+                    displayPictureInPicture: strongSelf.hasPictureInPicture,
+                    displaySettings: strongSelf.settingsButtonState != nil && strongSelf.footerContentNode.sgDisplaySettingsButtonInItems,
+                    displayFullscreen: strongSelf.footerContentNode.sgDisplayFullscreenButtonInItems,
+                    isLandscape: strongSelf.bounds.width > strongSelf.bounds.height,
+                    pictureInPicture: { [weak strongSelf] in strongSelf?.pictureInPictureButtonPressed() },
+                    openSettings: { [weak strongSelf] in
+                        guard let strongSelf else {
+                            return
+                        }
+                        strongSelf.openMoreMenu(sourceView: strongSelf.moreBarButton.referenceNode.view, gesture: nil, adMessage: nil, isSettings: true, actionsOnTop: false)
+                    },
+                    toggleFullscreen: { [weak strongSelf] in strongSelf?.footerContentNode.fullscreenButtonPressed() }
+                )
+                items.append(contentsOf: sgVideoControlItems)
                 if let (message, maybeFile, _) = strongSelf.contentInfo(), let file = maybeFile, !message.isCopyProtected() && !message.containsSecretMedia && !item.peerIsCopyProtected && message.paidContent == nil {
+                    if !sgVideoControlItems.isEmpty {
+                        items.append(.separator)
+                    }
                     items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_MenuSaveToGallery, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { [weak self] c, _ in
                         guard let self else {
                             c?.dismiss(result: .default, completion: nil)

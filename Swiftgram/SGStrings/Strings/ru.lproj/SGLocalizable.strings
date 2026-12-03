@@ -1145,3 +1145,7 @@
 "Ayu.Market.OpenSettings" = "Настройки";
 "Ayu.Market.TranslatedShowOriginal" = "Переведено · Показать оригинал";
 "Ayu.Market.ShowTranslation" = "Показать перевод";
+"Settings.CombinedMediaViewer" = "Общий просмотр медиа";
+"Settings.CombinedMediaViewer.Notice" = "Листать фото, видео и GIF подряд при открытии медиа в чате.";
+"Settings.videoControlsInFooter" = "Кнопки видео снизу";
+"Settings.HideAccountInNotifications" = "Скрыть аккаунт в уведомлениях";

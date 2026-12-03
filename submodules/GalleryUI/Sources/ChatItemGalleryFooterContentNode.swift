@@ -34,6 +34,7 @@ import SolidRoundedButtonNode
 import UrlHandling
 import GlassControls
 import ContextUI
+import VideoPlaybackControlsComponent
 import ComponentFlow
 import ComponentDisplayAdapters
 import EdgeEffect
@@ -156,6 +157,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
     private var buttonNode: SolidRoundedButtonNode?
     private var buttonIconNode: ASImageNode?
     private let buttonPanel = ComponentView<Empty>()
+    private let playbackButtonPanel = ComponentView<Empty>()
     
     private var textSelectionNode: TextSelectionNode?
     
@@ -308,6 +310,9 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                         }
                         self.statusButtonNode.isHidden = true
                         self.statusNode.isHidden = true
+                }
+                if sgVideoControlsInFooterEnabled {
+                    self.requestLayout?(.animated(duration: 0.2, curve: .easeInOut))
                 }
             }
         }
@@ -1445,6 +1450,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         var leftControlItems: [GlassControlGroupComponent.Item] = []
         var rightControlItems: [GlassControlGroupComponent.Item] = []
         var centerControlItems: [GlassControlGroupComponent.Item] = []
+        let sgVideoControlsInFooter = sgVideoControlsInFooterEnabled
         
         if let buttonsState = self.buttonsState {
             if buttonsState.displayActionButton {
@@ -1460,7 +1466,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                     accessibilityLabel: self.strings.Gallery_VoiceOver_Share
                 ))
             }
-            if buttonsState.displayPictureInPictureButton {
+            if !sgVideoControlsInFooter && buttonsState.displayPictureInPictureButton {
                 centerControlItems.append(GlassControlGroupComponent.Item(
                     id: AnyHashable("pip"),
                     content: .icon("Media Gallery/PictureInPictureButton"),
@@ -1473,7 +1479,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                     accessibilityLabel: self.strings.Gallery_VoiceOver_PictureInPicture
                 ))
             }
-            if let settingsButtonState = buttonsState.settingsButtonState {
+            if !sgVideoControlsInFooter || !buttonsState.displayDeleteButton, let settingsButtonState = buttonsState.settingsButtonState {
                 centerControlItems.append(GlassControlGroupComponent.Item(
                     id: AnyHashable("settings"),
                     content: .customIcon(id: AnyHashable("settings"), component: AnyComponent(SettingsNavigationIconComponent(
@@ -1533,7 +1539,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                     accessibilityLabel: self.strings.Gallery_VoiceOver_Stickers
                 ))
             }
-            if buttonsState.displayFullscreenButton && !metrics.isTablet {
+            if !sgVideoControlsInFooter && buttonsState.displayFullscreenButton && !metrics.isTablet {
                 centerControlItems.append(GlassControlGroupComponent.Item(
                     id: AnyHashable("fullscreen"),
                     content: .icon(isLandscape ? "Chat/Context Menu/Collapse" : "Chat/Context Menu/Expand"),
@@ -1565,7 +1571,27 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             rightControlItems = centerControlItems
             centerControlItems = []
         }
-        
+
+        let sgPlaybackControlsVisible = sgVideoControlsInFooterEnabled && (!self.playbackControlButton.isHidden || self.hasSeekControls)
+        var sgPlaybackPanelSize = CGSize()
+        if sgPlaybackControlsVisible {
+            sgPlaybackPanelSize = self.playbackButtonPanel.update(
+                transition: ComponentTransition(transition),
+                component: AnyComponent(VideoPlaybackControlsComponent(
+                    layoutParams: .init(sideButtonSize: 44.0, centerButtonSize: 44.0, spacing: 12.0),
+                    isVisible: true,
+                    isPlaying: !self.currentIsPaused,
+                    displaySeekControls: self.hasSeekControls,
+                    togglePlayback: { [weak self] in self?.playbackControlPressed() },
+                    seek: { [weak self] isForward in isForward ? self?.forwardButtonPressed() : self?.backwardButtonPressed() },
+                    isFooter: true,
+                    accessibilityStrings: self.strings
+                )),
+                environment: {},
+                containerSize: CGSize(width: size.width - buttonPanelInsets.left - buttonPanelInsets.right, height: 44.0)
+            )
+        }
+
         if let button = self.ayuViewButton {
             panelHeight += 52.0
             let buttonWidth = min(380.0, width - leftInset - rightInset - 32.0)
@@ -1602,6 +1628,15 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                 self.contentNode.view.addSubview(buttonPanelView)
             }
             ComponentTransition(transition).setFrame(view: buttonPanelView, frame: buttonPanelFrame)
+        }
+
+        if sgPlaybackControlsVisible, let buttonPanelView = self.buttonPanel.view as? GlassControlPanelComponent.View, let sgPlaybackPanelView = self.playbackButtonPanel.view {
+            if sgPlaybackPanelView.superview !== buttonPanelView.glassContentView {
+                buttonPanelView.glassContentView.addSubview(sgPlaybackPanelView)
+            }
+            ComponentTransition(transition).setFrame(view: sgPlaybackPanelView, frame: CGRect(origin: CGPoint(x: floor((buttonPanelSize.width - sgPlaybackPanelSize.width) * 0.5), y: 0.0), size: sgPlaybackPanelSize))
+        } else if let sgPlaybackPanelView = self.playbackButtonPanel.view {
+            sgPlaybackPanelView.removeFromSuperview()
         }
 
         if let image = self.backwardButton.backgroundIconNode.image {
@@ -1677,6 +1712,9 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         if let buttonPanelView = self.buttonPanel.view {
             buttonPanelView.alpha = 1.0
         }
+        if let sgPlaybackButtonPanelView = self.playbackButtonPanel.view {
+            sgPlaybackButtonPanelView.alpha = 1.0
+        }
         
         self.backwardButton.alpha = self.hasSeekControls ? 1.0 : 0.0
         self.forwardButton.alpha = self.hasSeekControls ? 1.0 : 0.0
@@ -1706,6 +1744,9 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         
         if let buttonPanelView = self.buttonPanel.view {
             buttonPanelView.alpha = 0.0
+        }
+        if let sgPlaybackButtonPanelView = self.playbackButtonPanel.view {
+            sgPlaybackButtonPanelView.alpha = 0.0
         }
         
         self.backwardButton.alpha = 0.0
@@ -2473,6 +2514,15 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                 videoFramePreviewNode?.removeFromSupernode()
             })
         }
+    }
+
+
+    var sgDisplayFullscreenButtonInItems: Bool {
+        return self.buttonsState?.displayFullscreenButton == true
+    }
+
+    var sgDisplaySettingsButtonInItems: Bool {
+        return self.buttonsState?.displayDeleteButton != false
     }
 }
 

@@ -4,6 +4,8 @@ sgdeps = [
     "//Swiftgram/SGSettingsUI:SGSettingsUI",
     "//Swiftgram/SGStrings:SGStrings",
     "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
+    "//submodules/CountrySelectionUI:CountrySelectionUI",
+    "//submodules/UIKitRuntimeUtils:UIKitRuntimeUtils",
     "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
 
     "//Swiftgram/SGRegDate:SGRegDate",

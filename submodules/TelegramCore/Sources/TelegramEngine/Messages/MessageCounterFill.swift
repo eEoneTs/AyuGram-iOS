@@ -60,5 +60,5 @@ func fillMessageCounterPage(transaction: Transaction, key: MessageCounterKey, ra
             memberIds.append(id)
         }
     }
-    transaction.fillMessageCounterHole(key, range: range, memberIds: memberIds, count: count)
+    transaction.fillMessageCounterHole(key, range: range, memberIds: memberIds, count: count.flatMap { ayuAdjustedMentionCount(transaction: transaction, key: key, count: $0) })
 }

@@ -32,10 +32,31 @@ private func ayuGramDeferredReads(transaction: Transaction, peerId: PeerId) -> A
     return transaction.retrieveItemCacheEntry(id: ayuGramDeferredReadsEntryId(peerId))?.get(AyuGramDeferredReads.self) ?? AyuGramDeferredReads(mentions: [], reactions: [])
 }
 
+private let ayuGramDeferredMentionIds = Atomic<Set<MessageId>>(value: Set())
+
+func ayuIsDeferredMentionId(_ id: MessageId) -> Bool {
+    return ayuGramDeferredMentionIds.with { $0.contains(id) }
+}
+
+private func ayuGramSyncDeferredMentionIds(peerId: PeerId, previous: [Int32], current: [Int32]) {
+    let _ = ayuGramDeferredMentionIds.modify { ids in
+        var ids = ids
+        for id in previous {
+            ids.remove(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
+        }
+        for id in current {
+            ids.insert(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
+        }
+        return ids
+    }
+}
+
 private func ayuGramUpdateDeferredReads(transaction: Transaction, peerId: PeerId, _ f: (inout AyuGramDeferredReads) -> Void) {
     var reads = ayuGramDeferredReads(transaction: transaction, peerId: peerId)
+    let previousMentions = reads.mentions
     f(&reads)
     reads.mentions = Array(reads.mentions.suffix(ayuGramDeferredReadsLimit))
+    ayuGramSyncDeferredMentionIds(peerId: peerId, previous: previousMentions, current: reads.mentions)
     reads.reactions = Array(reads.reactions.suffix(ayuGramDeferredReadsLimit))
     let reactionIds = Set(reads.reactions)
     let seenReactions = (reads.seenReactions ?? []).filter { reactionIds.contains($0.id) }
@@ -73,10 +94,37 @@ private func ayuGramRememberDeferredPeer(transaction: Transaction, peerId: PeerI
     }
 }
 
-func ayuAdjustedMentionCount(transaction: Transaction, peerId: PeerId, count: Int32) -> Int32 {
-    guard count > 0 else { return count }
-    let deferred = Int32(ayuGramDeferredReads(transaction: transaction, peerId: peerId).mentions.count)
-    return max(0, count - deferred)
+func ayuAdjustedMentionCount(transaction: Transaction, key: MessageCounterKey, count: Int32) -> Int32 {
+    guard key.kind == .mention, count > 0 else { return count }
+    let mentions = ayuGramDeferredReads(transaction: transaction, peerId: key.peerId).mentions
+    if mentions.isEmpty {
+        return count
+    }
+    let deferred: Int
+    if let threadId = key.threadId {
+        deferred = mentions.filter { id in
+            transaction.getMessage(MessageId(peerId: key.peerId, namespace: Namespaces.Message.Cloud, id: id))?.threadId == threadId
+        }.count
+    } else {
+        deferred = mentions.count
+    }
+    return max(0, count - Int32(deferred))
+}
+
+private func ayuGramLoadDeferredMentions(transaction: Transaction) {
+    for peerId in ayuGramDeferredPeers(transaction: transaction) {
+        let mentions = ayuGramDeferredReads(transaction: transaction, peerId: peerId).mentions
+        if mentions.isEmpty {
+            continue
+        }
+        ayuGramSyncDeferredMentionIds(peerId: peerId, previous: [], current: mentions)
+        for id in mentions {
+            let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+            if let message = transaction.getMessage(messageId), message.attributes.contains(where: { ($0 as? ConsumablePersonalMentionMessageAttribute)?.consumed == false }) {
+                ayuConsumeMentionLocally(transaction: transaction, id: messageId)
+            }
+        }
+    }
 }
 
 final class AyuDeferredReadsFlusher {
@@ -95,6 +143,9 @@ final class AyuDeferredReadsFlusher {
         self.observer = NotificationCenter.default.addObserver(forName: AyuGramSettings.didChange, object: nil, queue: nil) { [weak self] _ in
             self?.settingsChanged()
         }
+        let _ = (postbox.transaction { transaction -> Void in
+            ayuGramLoadDeferredMentions(transaction: transaction)
+        }).start()
         if !self.wasSuppressed {
             self.flushAll()
         }

@@ -1842,7 +1842,7 @@ func writeFetchedChatListPage(transaction: Transaction, accountPeerId: PeerId, g
     // A channel's dialog above its stored pts (the core path leaves the pts to the channel machine) counts updates still on
     // their way: its keys are noted (confirmed means exact, D5).
     for (peerId, summary) in fetchedChats.mentionTagSummaries {
-        writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: summary.count), kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))
+        writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: summary.count, kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))
     }
     for (peerId, summary) in fetchedChats.reactionTagSummaries {
         writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .reaction, topMessageId: summary.range.maxId, count: summary.count, kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))

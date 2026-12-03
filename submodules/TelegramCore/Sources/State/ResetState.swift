@@ -560,7 +560,7 @@ private func writeAccountReset(postbox: Postbox, network: Network, accountPeerId
             }
             
             for (peerId, summary) in fetchedChats.mentionTagSummaries {
-                writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: summary.count), kind: .reset)
+                writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: summary.count, kind: .reset)
             }
             for (peerId, summary) in fetchedChats.reactionTagSummaries {
                 writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .reaction, topMessageId: summary.range.maxId, count: summary.count, kind: .reset)

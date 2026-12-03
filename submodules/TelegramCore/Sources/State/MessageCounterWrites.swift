@@ -122,6 +122,7 @@ func forgetMessageCountersMovedBeforeCatchingUp(transaction: Transaction) {
 /// (`forgetMessageCountersMovedBeforeCatchingUp`). Any other write drops the key's note: its count is the server's at a
 /// pts the store has reached.
 private func writeServerMessageCounter(transaction: Transaction, key: MessageCounterKey, topMessageId: MessageId.Id, count: Int32, kind: ServerCounterWriteKind, answerMessageIds: [MessageId.Id]? = nil, pageMark: Int64? = nil, aheadPts: Int32? = nil) {
+    let count = ayuAdjustedMentionCount(transaction: transaction, key: key, count: count)
     guard topMessageId > 0 || count == 0 else {
         return
     }
@@ -263,6 +264,7 @@ struct MessageCounterDrift: Equatable, CustomStringConvertible {
 /// the key's hole unconfirms it): confirmed stats whose count differs from the server's, with no local read pending (the
 /// write takes nothing then); nil otherwise. The stored pts is the channel's for a channel, the account's otherwise.
 func messageCounterDrift(transaction: Transaction, key: MessageCounterKey, serverCount: Int32, answerPts: Int32?) -> MessageCounterDrift? {
+    let serverCount = ayuAdjustedMentionCount(transaction: transaction, key: key, count: serverCount)
     guard let stats = transaction.getMessageCounterStats(key), stats.confirmed, stats.count != serverCount else {
         return nil
     }

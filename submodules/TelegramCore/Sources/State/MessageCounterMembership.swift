@@ -9,7 +9,7 @@ import Postbox
 func messageCounterKinds(id: MessageId, attributes: [MessageAttribute], media: [Media]) -> MessageCounterKind {
     var kinds: MessageCounterKind = []
     for attribute in attributes {
-        if let attribute = attribute as? ConsumablePersonalMentionMessageAttribute, !attribute.consumed, !attribute.pending {
+        if let attribute = attribute as? ConsumablePersonalMentionMessageAttribute, !attribute.consumed, !attribute.pending, !ayuIsDeferredMentionId(id) {
             kinds.insert(.mention)
         } else if let attribute = attribute as? ReactionsMessageAttribute, attribute.hasUnseen {
             kinds.insert(.reaction)

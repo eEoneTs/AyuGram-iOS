@@ -6,6 +6,7 @@ import ComponentDisplayAdapters
 import UIKitRuntimeUtils
 import CoreImage
 import AppBundle
+import SGSimpleSettings
 
 private final class ContentContainer: UIView {
     private let maskContentView: UIView
@@ -552,13 +553,15 @@ public class GlassBackgroundView: UIView {
         public let tintColor: TintColor
         public let isInteractive: Bool
         public let isVisible: Bool
+        public let glassLevel: CGFloat
         
-        init(shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool, isVisible: Bool) {
+        init(shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool, isVisible: Bool, glassLevel: CGFloat) {
             self.shape = shape
             self.isDark = isDark
             self.tintColor = tintColor
             self.isInteractive = isInteractive
             self.isVisible = isVisible
+            self.glassLevel = glassLevel
         }
     }
     
@@ -648,6 +651,7 @@ public class GlassBackgroundView: UIView {
     }
     
     public private(set) var params: Params?
+    private var ayuLastSize: CGSize?
     /// The shape the legacy shadow image was drawn for (the clamped radii for a custom one).
     private var shadowImageShape: Shape?
 
@@ -745,6 +749,8 @@ public class GlassBackgroundView: UIView {
         if let legacyHighlightContainerView = self.legacyHighlightContainerView {
             self.addSubview(legacyHighlightContainerView)
         }
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ayuGlassLevelChanged), name: AyuGramGlass.didChange, object: nil)
     }
     
     required public init?(coder: NSCoder) {
@@ -752,6 +758,80 @@ public class GlassBackgroundView: UIView {
     }
     
     @objc private func onHighlightGesture(_ recognizer: GlassHighlightGestureRecognizer) {
+    }
+    
+    @objc private func ayuGlassLevelChanged() {
+        guard let params = self.params, let size = self.ayuLastSize else {
+            return
+        }
+        self.update(size: size, shape: params.shape, isDark: params.isDark, tintColor: params.tintColor, isInteractive: params.isInteractive, isVisible: params.isVisible, transition: .immediate)
+    }
+    
+    static var ayuGlassLevel: CGFloat {
+        return CGFloat(AyuGramGlass.level)
+    }
+    
+    static func ayuLowFactor(level: CGFloat) -> CGFloat {
+        if level >= 0.5 {
+            return 1.0
+        }
+        return max(0.0, min(1.0, (level - 0.05) / 0.45))
+    }
+    
+    static func ayuPlasticFactor(level: CGFloat) -> CGFloat {
+        if level <= 0.5 {
+            return 0.0
+        }
+        return max(0.0, min(1.0, (level - 0.5) / 0.5))
+    }
+    
+    static func ayuPlasticColor(isDark: Bool) -> UIColor {
+        return isDark ? UIColor(white: 0.1, alpha: 1.0) : UIColor(white: 0.97, alpha: 1.0)
+    }
+    
+    static func ayuMix(_ from: UIColor, _ to: UIColor, fraction: CGFloat, targetAlpha: CGFloat) -> UIColor {
+        var r0: CGFloat = 0.0, g0: CGFloat = 0.0, b0: CGFloat = 0.0, a0: CGFloat = 0.0
+        var r1: CGFloat = 0.0, g1: CGFloat = 0.0, b1: CGFloat = 0.0, a1: CGFloat = 0.0
+        from.getRed(&r0, green: &g0, blue: &b0, alpha: &a0)
+        to.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        let colorFraction = a0 <= 0.001 ? 1.0 : fraction
+        return UIColor(red: r0 + (r1 - r0) * colorFraction, green: g0 + (g1 - g0) * colorFraction, blue: b0 + (b1 - b0) * colorFraction, alpha: a0 + (targetAlpha - a0) * fraction)
+    }
+    
+    static func ayuNativeEffect(tintColor: TintColor, isDark: Bool, level: CGFloat) -> (isClear: Bool, color: UIColor?) {
+        let base = tintColor.nativeEffect(isDark: isDark)
+        if case .custom = tintColor.kind {
+            return base
+        }
+        if abs(level - 0.5) < 0.001 {
+            return base
+        }
+        if level < 0.5 {
+            let factor = GlassBackgroundView.ayuLowFactor(level: level)
+            let color = base.color.map { $0.withAlphaComponent($0.cgColor.alpha * factor) }
+            return (base.isClear || level < 0.35, color)
+        }
+        let plastic = GlassBackgroundView.ayuPlasticFactor(level: level)
+        let target = GlassBackgroundView.ayuPlasticColor(isDark: isDark)
+        let color = GlassBackgroundView.ayuMix(base.color ?? target.withAlphaComponent(0.0), target, fraction: plastic, targetAlpha: 0.9)
+        return (base.isClear && plastic < 0.5, color)
+    }
+    
+    static func ayuLegacyFill(_ fillColor: UIColor, isDark: Bool, level: CGFloat) -> UIColor {
+        if abs(level - 0.5) < 0.001 {
+            return fillColor
+        }
+        if level < 0.5 {
+            return fillColor.withAlphaComponent(fillColor.cgColor.alpha * GlassBackgroundView.ayuLowFactor(level: level))
+        }
+        return GlassBackgroundView.ayuMix(fillColor, GlassBackgroundView.ayuPlasticColor(isDark: isDark), fraction: GlassBackgroundView.ayuPlasticFactor(level: level), targetAlpha: 0.96)
+    }
+    
+    static func ayuNativeBlurRadius(level: CGFloat) -> CGFloat? {
+        if level >= 0.35 {
+            return nil
+        }
+        return 0.5 + max(0.0, (level - 0.05) / 0.3) * 5.5
     }
     
     /// VoiceOver lists only the content this glass shows, in reading order (`glassAccessibilityElements`), rather than
@@ -810,6 +890,8 @@ public class GlassBackgroundView: UIView {
 
     func update(size: CGSize, shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {
         let isVisible = isVisible && !(self.hidesBackgroundInLegacyUI && AyuLegacyUI.isEnabled)
+        let glassLevel = GlassBackgroundView.ayuGlassLevel
+        self.ayuLastSize = size
         
         if let glassHighlightRecognizer = self.glassHighlightRecognizer {
             glassHighlightRecognizer.isEnabled = isInteractive && !AyuLegacyUI.isEnabled
@@ -850,7 +932,7 @@ public class GlassBackgroundView: UIView {
                     style = .normal
                 }
             }
-            legacyView.update(size: size, shape: shape, style: style, transition: transition)
+            legacyView.update(size: size, shape: shape, style: style, blurScale: max(0.08, GlassBackgroundView.ayuLowFactor(level: glassLevel)), transition: transition)
             transition.setFrame(view: legacyView, frame: CGRect(origin: CGPoint(), size: size))
             transition.setAlpha(view: legacyView, alpha: isVisible ? 1.0 : 0.0)
             
@@ -903,8 +985,9 @@ public class GlassBackgroundView: UIView {
             innerBackgroundView.removeFromSuperview()
         }
         
-        let params = Params(shape: shape, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible)
+        let params = Params(shape: shape, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible, glassLevel: glassLevel)
         if self.params != params {
+            let previousGlassLevel = self.params?.glassLevel
             self.params = params
             
             if let shadowView = self.shadowView {
@@ -934,7 +1017,7 @@ public class GlassBackgroundView: UIView {
             }
             
             if let foregroundView = self.foregroundView {
-                let fillColor: UIColor
+                var fillColor: UIColor
                 let borderWidthFactor: CGFloat
                 switch tintColor.kind {
                 case .panel, .untinted:
@@ -956,6 +1039,10 @@ public class GlassBackgroundView: UIView {
                         borderWidthFactor = 1.0
                     }
                 }
+                if case .custom = tintColor.kind {
+                } else {
+                    fillColor = GlassBackgroundView.ayuLegacyFill(fillColor, isDark: isDark, level: glassLevel)
+                }
                 switch shape {
                 case let .roundedRect(cornerRadius):
                     foregroundView.image = GlassBackgroundView.generateLegacyGlassImage(size: CGSize(width: cornerRadius * 2.0, height: cornerRadius * 2.0), inset: shadowInset, borderWidthFactor: borderWidthFactor, isDark: isDark, fillColor: fillColor)
@@ -972,7 +1059,7 @@ public class GlassBackgroundView: UIView {
                         var glassEffect: UIGlassEffect?
                         
                         if isVisible {
-                            let nativeTint = tintColor.nativeEffect(isDark: isDark)
+                            let nativeTint = GlassBackgroundView.ayuNativeEffect(tintColor: tintColor, isDark: isDark, level: glassLevel)
                             let glassEffectValue = UIGlassEffect(style: nativeTint.isClear ? .clear : .regular)
                             glassEffectValue.tintColor = nativeTint.color
                             glassEffectValue.isInteractive = isInteractive
@@ -1003,7 +1090,7 @@ public class GlassBackgroundView: UIView {
                             if transition.animation.isImmediate {
                                 nativeView.effect = glassEffect
                             } else {
-                                if let glassEffect, let currentEffect = nativeView.effect as? UIGlassEffect, currentEffect.tintColor == glassEffect.tintColor, currentEffect.isInteractive == glassEffect.isInteractive {
+                                if let glassEffect, let currentEffect = nativeView.effect as? UIGlassEffect, currentEffect.tintColor == glassEffect.tintColor, currentEffect.isInteractive == glassEffect.isInteractive, previousGlassLevel == glassLevel {
                                 } else {
                                     transition.animateView {
                                         nativeView.effect = glassEffect
@@ -1011,6 +1098,9 @@ public class GlassBackgroundView: UIView {
                                 }
                             }
                         }
+                    }
+                    if previousGlassLevel != glassLevel {
+                        self.applyNativeBlurRadius()
                     }
                 }
             }
@@ -1038,7 +1128,7 @@ public class GlassBackgroundView: UIView {
         guard let nativeParamsView = self.nativeParamsView else {
             return
         }
-        let radius = Double(self.nativeBlurRadius ?? 0.0)
+        let radius = Double(self.nativeBlurRadius ?? GlassBackgroundView.ayuNativeBlurRadius(level: self.params?.glassLevel ?? GlassBackgroundView.ayuGlassLevel) ?? 0.0)
         if radius == 0.0 && nativeParamsView.glassBlurRadius == 0.0 {
             return
         }

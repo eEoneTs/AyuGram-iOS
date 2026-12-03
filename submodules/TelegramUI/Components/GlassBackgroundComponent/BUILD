@@ -18,6 +18,7 @@ swift_library(
         "//submodules/UIKitRuntimeUtils",
         "//submodules/AppBundle",
         "//submodules/TelegramUI/Components/MeshTransform",
+        "//Swiftgram/SGSimpleSettings",
     ],
     visibility = [
         "//visibility:public",

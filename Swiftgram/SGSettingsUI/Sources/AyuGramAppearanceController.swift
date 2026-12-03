@@ -10,9 +10,9 @@ import SGItemListUI
 import SGSimpleSettings
 import SGStrings
 
-private enum AyuAppearanceSection: Int32, SGItemListSection { case preview, media, visibility, dim, blur, rows, newYear, effects, amount, size, reset, personal }
+private enum AyuAppearanceSection: Int32, SGItemListSection { case preview, media, visibility, dim, blur, rows, newYear, effects, amount, size, reset, personal, glass }
 private enum AyuAppearanceToggle: Hashable { case enabled, motion, newYear, newYearAuto, particles, particlesInChats, seasonal, drift, fireworks, parallax }
-private enum AyuAppearanceSlider: Hashable { case dim, blur, rows, amount, size }
+private enum AyuAppearanceSlider: Hashable { case dim, blur, rows, amount, size, glass }
 private enum AyuAppearanceAction: Hashable { case photo, video, wallpaper, reset, particleKind, particleMix, selectKind(Int32), previewKind(Int32), font, badge, effects }
 private enum AyuAppearanceUnused: Hashable { case unused }
 private typealias AyuAppearanceSettingEntry = SGItemListUIEntry<AyuAppearanceSection, AyuAppearanceToggle, AyuAppearanceSlider, AyuAppearanceUnused, AyuAppearanceAction, AyuAppearanceAction>
@@ -50,9 +50,11 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
         subscriber.putNext(0)
         let observer = NotificationCenter.default.addObserver(forName: AyuGramAppearance.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         let personal = NotificationCenter.default.addObserver(forName: AyuGramPersonalization.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
+        let glass = NotificationCenter.default.addObserver(forName: AyuGramGlass.didChange, object: nil, queue: .main) { _ in subscriber.putNext(0) }
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(personal)
+            NotificationCenter.default.removeObserver(glass)
         }
     }
     let kindsExpanded = ValuePromise<Bool>(false, ignoreRepeated: true)
@@ -108,6 +110,10 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
             }
         }
     }, updateSliderValue: { key, value in
+        if case .glass = key {
+            AyuGramGlass.setOpacity(value)
+            return
+        }
         if case .amount = key {
             AyuGramAppearance.shared.update { $0.particleAmount = Float(value) / 100 }
             return
@@ -121,7 +127,7 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
             case .dim: settings.dim = Float(value) / 100
             case .blur: settings.blur = Float(value) / 100
             case .rows: settings.rowOpacity = Float(value) / 100
-            case .amount, .size: break
+            case .amount, .size, .glass: break
             }
         }
     }, openDisclosureLink: { _ in openWallpaper?() }, action: { action in
@@ -236,6 +242,12 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
                 .action(id: 62, section: .personal, actionType: .badge, text: i18n("Ayu.AppBadge", locale) + (personal.appBadgeEnabled ? " ✓" : ""), kind: .generic),
                 .action(id: 63, section: .personal, actionType: .effects, text: i18n("Ayu.Effects.Title", locale), kind: .generic)
             ]
+            let glassOpacity = AyuGramGlass.opacity
+            settingsEntries += [
+                .header(id: 64, section: .glass, text: i18n("Ayu.GlassOpacity", locale) + " · " + String(glassOpacity) + "%", badge: nil),
+                .rangedPercentageSlider(id: 65, section: .glass, settingName: .glass, value: glassOpacity, minimum: AyuGramGlass.minimumOpacity, maximum: AyuGramGlass.maximumOpacity),
+                .notice(id: 66, section: .glass, text: i18n("Ayu.GlassOpacityInfo", locale))
+            ]
         }
         let entries: [AyuAppearanceEntry] = ([.preview(scope, settings)] + settingsEntries.map(AyuAppearanceEntry.setting) + kindOptions).sorted(by: { $0.stableId < $1.stableId })
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(scope == .chatList ? data.strings.Appearance_Title : data.strings.Wallpaper_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
@@ -247,12 +259,28 @@ public func ayuGramAppearanceController(context: AccountContext, scope: AyuGramA
         guard let controller, controller.view.window != nil, let section = notification.userInfo?["section"] as? Int32 else {
             return
         }
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = data.strings.baseLanguageCode
+        if section == AyuAppearanceSection.glass.rawValue {
+            let alert = UIAlertController(title: i18n("Ayu.GlassOpacity", locale), message: i18n("Ayu.ParticlesCustomValue", locale) + " (" + String(AyuGramGlass.minimumOpacity) + "–" + String(AyuGramGlass.maximumOpacity) + ")", preferredStyle: .alert)
+            alert.addTextField(configurationHandler: { field in
+                field.keyboardType = .numberPad
+                field.text = String(AyuGramGlass.opacity)
+            })
+            alert.addAction(UIAlertAction(title: data.strings.Common_Cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: data.strings.Common_OK, style: .default, handler: { [weak alert] _ in
+                guard let text = alert?.textFields?.first?.text, let value = Int32(text.trimmingCharacters(in: .whitespaces)) else {
+                    return
+                }
+                AyuGramGlass.setOpacity(value)
+            }))
+            controller.present(alert, animated: true)
+            return
+        }
         let isAmount = section == AyuAppearanceSection.amount.rawValue
         guard isAmount || section == AyuAppearanceSection.size.rawValue else {
             return
         }
-        let data = context.sharedContext.currentPresentationData.with { $0 }
-        let locale = data.strings.baseLanguageCode
         let effects = AyuGramAppearance.shared.settings.effects
         let alert = UIAlertController(title: i18n(isAmount ? "Ayu.ParticlesAmount" : "Ayu.ParticlesSize", locale), message: i18n("Ayu.ParticlesCustomValue", locale), preferredStyle: .alert)
         alert.addTextField(configurationHandler: { field in

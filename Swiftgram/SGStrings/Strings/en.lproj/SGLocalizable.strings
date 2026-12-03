@@ -1158,3 +1158,5 @@
 "Ayu.ProfileV2Info" = "Telegram 13.5 profile screen. Turn off for the classic profile with AyuGram bubbles, cover and designer.";
 "Ayu.ChatListV2" = "New Chat List";
 "Ayu.ChatListV2Info" = "Telegram 13.5 chat list. AyuGram assistant, Ghost Mode button and hidden stories work only in the classic list. Applies after restart.";
+"Ayu.GlassOpacity" = "Interface glass opacity";
+"Ayu.GlassOpacityInfo" = "Liquid Glass of tab bar, navigation, buttons, panels and the input field. 50% is the standard look, 5% is almost invisible glass, 100% is dense like plastic. Hold the slider to type a value.";

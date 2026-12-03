@@ -191,6 +191,9 @@ extension ProfilePageCore {
             orbits = ProfileGiftOrbitsView(context: context, motion: self.motion)
             orbits.isPageVisible = self.giftOrbitsVisible
             orbits.onTap = { [weak self] slug in
+                if self?.controller?.ayuOpenOrbitGift(id: slug) == true {
+                    return
+                }
                 self?.controller?.pageCoreRoute(.openUniqueGift(slug: slug), source: .none)
             }
             // The formation dances to this peer's music, as much as the groove (none under Reduce Motion: spec §7).
@@ -206,6 +209,7 @@ extension ProfilePageCore {
             self.pageScroller.contentView.addSubview(orbits.frontContainer)
             self.giftOrbits = orbits
         }
+        orbits.allowsLens = !controller.ayuHasCoverMedia
         // Screen-fixed in the content host: their placement rides the page's motion (baked). The drops are baked with
         // it too: recorded at each vertex of the header's bake, ticked from it (the gifts' baked motion, 2026-11-18).
         let containerFrame = CGRect(x: 0.0, y: pageScroll, width: self.pageScroller.bounds.width, height: self.pageScroller.bounds.height)

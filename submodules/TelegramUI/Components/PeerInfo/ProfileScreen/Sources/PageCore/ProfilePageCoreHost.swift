@@ -149,8 +149,20 @@ protocol ProfilePageCoreController: AnyObject {
     func updateStatusBar(isLight: Bool)
     /// The core's actions (a unique gift, the wallet, the photo's setup, a topic's pack), today's `ProfileAction` values.
     func pageCoreRoute(_ action: ProfileAction, source: ProfileActionSource)
+    var ayuHasCoverMedia: Bool { get }
+    func ayuOpenOrbitGift(id: String) -> Bool
     #if DEBUG
     /// A page flight started (`TG_PROFILE_GIFTS_CHANGE_ON_FLING`).
     func debugPageFlightStarted()
     #endif
+}
+
+extension ProfilePageCoreController {
+    var ayuHasCoverMedia: Bool {
+        return false
+    }
+
+    func ayuOpenOrbitGift(id: String) -> Bool {
+        return false
+    }
 }

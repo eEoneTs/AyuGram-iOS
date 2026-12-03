@@ -74,7 +74,10 @@ extension ProfilePageCore {
     /// The pattern behind the avatar (as today's cover): only on a coloured page (a profile colour or a collectible), not
     /// on a media-only page; a suspicious peer's emoji status leaves it. A move out of the profile's layout (I-1).
     func updateHeaderPattern(peer: EnginePeer?, isSuspiciousPeer: Bool) {
-        if let peer, case .colorful = self.snapshot?.look ?? .standard, self.snapshot?.isMediaOnly != true {
+        if var peer, case .colorful = self.snapshot?.look ?? .standard, self.snapshot?.isMediaOnly != true {
+            if case let .user(user) = peer, let context = self.context {
+                peer = .user(user.withUpdatedEmojiStatus(ayuProfileEffectiveEmojiStatus(user: user, accountPeerId: context.account.peerId)))
+            }
             self.headerPatternSpec = ProfileHeaderPatternView.pattern(peer: peer, hidesEmojiStatus: isSuspiciousPeer)
         } else {
             self.headerPatternSpec = nil

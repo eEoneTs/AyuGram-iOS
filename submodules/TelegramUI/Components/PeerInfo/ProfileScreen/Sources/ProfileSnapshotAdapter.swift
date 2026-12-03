@@ -76,7 +76,7 @@ extension ProfileSnapshot {
         var look: ProfileLook = .standard
         // Today strips a suspicious peer's emoji status before the header reads it: no status, no collectible look.
         let isSuspiciousPeer = cachedUserData?.isSuspiciousPeer ?? false
-        if let emojiStatus = peer.emojiStatus, !isSuspiciousPeer {
+        if let emojiStatus = ayuProfileEffectiveEmojiStatus(user: user, accountPeerId: context.account.peerId), !isSuspiciousPeer {
             switch emojiStatus.content {
             case let .emoji(fileId):
                 emojiStatusFileId = fileId
@@ -88,6 +88,9 @@ extension ProfileSnapshot {
         if case .standard = look, let profileColor = peer.profileColor {
             let colors = context.peerNameColors.getProfile(profileColor, dark: presentationData.theme.overallDarkAppearance)
             look = profileColorLook(main: ProfileRGB(colors.main), secondary: colors.secondary.flatMap { ProfileRGB($0) })
+        }
+        if case .standard = look, ayuProfileCoverMedia(peerId: user.id) != nil {
+            look = .colorful(ProfileBackdropColors(center: ProfileRGB(r: 0.12, g: 0.12, b: 0.13), edge: ProfileRGB(r: 0.06, g: 0.06, b: 0.07), text: nil))
         }
 
         let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })

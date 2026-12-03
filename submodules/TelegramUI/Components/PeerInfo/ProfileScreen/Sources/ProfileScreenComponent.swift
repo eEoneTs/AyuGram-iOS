@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import Display
+import GiftViewScreen
+import SGSimpleSettings
 import SwiftSignalKit
 import ComponentFlow
 import ViewControllerComponent
@@ -1600,6 +1602,7 @@ final class ProfileScreenComponent: Component {
                 self.headerColorGradient = ownGradient
                 self.headerColorFade = View.colorExtent == .header && ownGradient != nil ? headerColorFade : nil
                 self.updateHeaderColor(gradient: View.colorExtent == .header ? ownGradient : nil, fade: headerColorFade, width: availableSize.width, transition: self.isSwitchingLook ? transition : .immediate)
+                self.ayuUpdateCover(peerId: component.data?.peer?.id, height: firstCardMinY, width: availableSize.width, isMediaOnly: snapshot.isMediaOnly, topInset: environment.statusBarHeight)
 
                 for (index, card) in leadingCards.enumerated() where index < layout.leadingCardFrames.count {
                     guard let view = self.leadingCardViews[card.id] else {
@@ -2069,6 +2072,104 @@ final class ProfileScreenComponent: Component {
                 transition.setAlpha(view: view.fadeView, alpha: fadeAlpha)
             }
             view.frame = view.restFrame.offsetBy(dx: 0.0, dy: -self.pageContentView.bounds.minY)
+        }
+
+        private var ayuCoverView: AyuGramProfileMediaView?
+        private var ayuSoundButton: UIButton?
+        private var ayuSoundMuted = true
+
+        private func ayuUpdateCover(peerId: EnginePeer.Id?, height: CGFloat, width: CGFloat, isMediaOnly: Bool, topInset: CGFloat) {
+            let media = isMediaOnly ? nil : peerId.flatMap { ayuProfileCoverMedia(peerId: $0) }
+            guard let peerId, let media else {
+                if let view = self.ayuCoverView {
+                    self.ayuCoverView = nil
+                    view.isActive = false
+                    view.removeFromSuperview()
+                }
+                if let button = self.ayuSoundButton {
+                    self.ayuSoundButton = nil
+                    button.removeFromSuperview()
+                }
+                self.ayuSoundMuted = true
+                return
+            }
+            let contentView = self.pageScroller.contentView
+            let view: AyuGramProfileMediaView
+            if let current = self.ayuCoverView {
+                view = current
+            } else {
+                view = AyuGramProfileMediaView(frame: CGRect())
+                view.isUserInteractionEnabled = false
+                view.clipsToBounds = true
+                view.audioAvailabilityChanged = { [weak self] _ in
+                    self?.controller?.relayoutPage()
+                }
+                self.ayuCoverView = view
+            }
+            if let headerColorView = self.headerColorView, headerColorView.superview === contentView {
+                let viewIndex = view.superview === contentView ? contentView.subviews.firstIndex(of: view) : nil
+                let colorIndex = contentView.subviews.firstIndex(of: headerColorView)
+                if viewIndex == nil || colorIndex == nil || viewIndex! < colorIndex! {
+                    contentView.insertSubview(view, aboveSubview: headerColorView)
+                }
+            } else if view.superview !== contentView {
+                contentView.insertSubview(view, at: 0)
+            }
+            let shift = -self.pageContentView.bounds.minY
+            view.frame = CGRect(x: 0.0, y: shift, width: width, height: max(1.0, height))
+            view.setMedia(url: media.url, isVideo: media.isVideo)
+            view.isMuted = self.ayuSoundMuted
+            view.brightness = ayuProfileCoverBrightness(peerId: peerId)
+            view.isActive = !self.isPhotoExpanded
+            view.alpha = self.isPhotoExpanded ? 0.0 : 1.0
+
+            let soundAvailable = media.isVideo && view.hasAudio && !self.isPhotoExpanded
+            if soundAvailable {
+                let button: UIButton
+                if let current = self.ayuSoundButton {
+                    button = current
+                } else {
+                    button = UIButton(type: .custom)
+                    let background = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+                    background.isUserInteractionEnabled = false
+                    background.clipsToBounds = true
+                    background.layer.cornerRadius = 20.0
+                    background.frame = CGRect(x: 0.0, y: 0.0, width: 40.0, height: 40.0)
+                    button.insertSubview(background, at: 0)
+                    button.tintColor = .white
+                    button.addTarget(self, action: #selector(self.ayuSoundPressed), for: .touchUpInside)
+                    self.ayuSoundButton = button
+                }
+                if button.superview !== contentView {
+                    contentView.addSubview(button)
+                } else if contentView.subviews.last !== button {
+                    contentView.bringSubviewToFront(button)
+                }
+                button.setImage(UIImage(systemName: self.ayuSoundMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)), for: .normal)
+                if let imageView = button.imageView {
+                    button.bringSubviewToFront(imageView)
+                }
+                button.accessibilityLabel = self.ayuSoundMuted ? "Unmute" : "Mute"
+                button.frame = CGRect(x: width - 16.0 - 40.0, y: shift + topInset + 52.0, width: 40.0, height: 40.0)
+            } else {
+                if let button = self.ayuSoundButton {
+                    self.ayuSoundButton = nil
+                    button.removeFromSuperview()
+                }
+                if !self.ayuSoundMuted {
+                    self.ayuSoundMuted = true
+                    view.isMuted = true
+                }
+            }
+        }
+
+        @objc private func ayuSoundPressed() {
+            self.ayuSoundMuted = !self.ayuSoundMuted
+            self.ayuCoverView?.isMuted = self.ayuSoundMuted
+            if let button = self.ayuSoundButton {
+                button.setImage(UIImage(systemName: self.ayuSoundMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)), for: .normal)
+                button.accessibilityLabel = self.ayuSoundMuted ? "Unmute" : "Mute"
+            }
         }
 
         // MARK: - The page core's host (`ProfilePageCoreHost`)
@@ -3966,6 +4067,10 @@ final class ProfileScreenComponent: Component {
         /// the status the header shows, so a suspicious peer's hidden status is never revealed (`profileBadgeTap`).
         private func badgeTapped(_ badgeView: UIView) {
             guard let controller = self.controller, let component = self.component else {
+                return
+            }
+            if component.data?.savedMessagesPeer == nil, case let .user(user)? = component.data?.peer, let gift = ayuProfileFakeStatusGift(user: user, accountPeerId: component.context.account.peerId) {
+                controller.push(ayuGramFakeNftViewScreen(context: component.context, gift: gift))
                 return
             }
             var uniqueGiftSlug: String?

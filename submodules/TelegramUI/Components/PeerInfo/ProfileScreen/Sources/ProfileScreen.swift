@@ -19,6 +19,9 @@ import ContextUI
 import UndoUI
 import UIKitRuntimeUtils
 import PeerInfoVisualMediaPaneNode
+import SGSimpleSettings
+import AyuGramProfileExtras
+import GiftViewScreen
 
 /// The v2 profile (spec §4): a ComponentFlow screen fed by today's `peerInfoScreenData`. It owns the actions' plumbing
 /// (spec §4.2.3): the environment the handlers act through, the router, and the one menu presenter.
@@ -408,6 +411,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         // it: `ProfileOrbitIntro`).
         self.subscribeToForumTopicExceptionsIfNeeded(data: firstData)
         self.subscribeToOrbitGiftsIfNeeded(data: firstData)
+        self.ayuSubscribeExtrasIfNeeded(data: firstData)
         if firstData.members != nil, let peerId = firstData.peer?.id {
             self.search.prepareMembersSearch(peerId: peerId)
         }
@@ -442,6 +446,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             self.actionEnvironment.presentationData = presentationData
             self.subscribeToForumTopicExceptionsIfNeeded(data: data)
             self.subscribeToOrbitGiftsIfNeeded(data: data)
+            self.ayuSubscribeExtrasIfNeeded(data: data)
             let musicBefore = self.musicHandler?.track.map { _ in self.musicHandler?.displayTrack?.fileId }
             self.musicHandler?.update(data: data)
             let musicAfter = self.musicHandler?.track.map { _ in self.musicHandler?.displayTrack?.fileId }
@@ -675,10 +680,12 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         self.orbitGiftsContext = giftsContext
         self.orbitGiftsDisposable?.dispose()
         self.orbitGiftsDisposable = (profileOrbitGiftsSignal(context: self.context, giftsContext: giftsContext, peerId: peer.id)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] gifts in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] realGifts in
             guard let self else {
                 return
             }
+            self.ayuRealOrbitGifts = realGifts
+            let gifts = self.ayuMergedOrbitGifts()
             if !gifts.isEmpty {
                 // Their drops' Metal, built off the main thread while the open runs (once per process).
                 profileGiftDropWarmUp()
@@ -718,6 +725,68 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         })
     }
     #endif
+
+    private var ayuRealOrbitGifts: [ProfileGiftOrbitsView.Gift] = []
+    private var ayuEntry: AyuGramProfileEntry?
+    private var ayuFakeItems: [AyuGramFakeNftItem] = []
+    private var ayuFakeGifts: [String: StarGift.UniqueGift] = [:]
+    private var ayuExtrasPeerId: EnginePeer.Id?
+    private var ayuExtrasDisposable: Disposable?
+
+    private func ayuMergedOrbitGifts() -> [ProfileGiftOrbitsView.Gift] {
+        guard let peerId = self.currentData?.peer?.id ?? self.ayuExtrasPeerId else {
+            return self.ayuRealOrbitGifts
+        }
+        let merged = ayuProfileMergedOrbitGifts(real: self.ayuRealOrbitGifts, entry: self.ayuEntry, fakeItems: self.ayuFakeItems, peerId: peerId, accountPeerId: self.context.account.peerId)
+        self.ayuFakeGifts = merged.fakes
+        return merged.gifts
+    }
+
+    private func ayuSubscribeExtrasIfNeeded(data: PeerInfoScreenData) {
+        guard let peer = data.peer, ayuGramProfileExtrasSupported(peer.id) else {
+            return
+        }
+        if self.ayuExtrasPeerId == peer.id {
+            return
+        }
+        self.ayuExtrasPeerId = peer.id
+        self.ayuExtrasDisposable?.dispose()
+        self.ayuExtrasDisposable = (combineLatest(queue: Queue.mainQueue(), ayuGramProfileEntrySignal(peerId: peer.id), ayuGramFakeNftItems(engine: self.context.engine, peerId: peer.id))
+        |> deliverOnMainQueue).startStrict(next: { [weak self] entry, fakeItems in
+            guard let self else {
+                return
+            }
+            self.ayuEntry = entry
+            self.ayuFakeItems = fakeItems
+            if self.orbitGiftsContext != nil {
+                let gifts = self.ayuMergedOrbitGifts()
+                if gifts != self.orbitGifts {
+                    if !gifts.isEmpty {
+                        profileGiftDropWarmUp()
+                    }
+                    self.deliverOrbitGifts(gifts)
+                }
+            }
+            self.relayoutPage()
+        })
+    }
+
+    var ayuHasCoverMedia: Bool {
+        guard let peerId = self.currentData?.peer?.id else {
+            return false
+        }
+        return ayuProfileCoverMedia(peerId: peerId) != nil
+    }
+
+    func ayuOpenOrbitGift(id: String) -> Bool {
+        guard id.hasPrefix(ayuProfileFakeGiftPrefix) else {
+            return false
+        }
+        if let gift = self.ayuFakeGifts[id] {
+            self.push(ayuGramFakeNftViewScreen(context: self.context, gift: gift))
+        }
+        return true
+    }
 
     private func deliverOrbitGifts(_ gifts: [ProfileGiftOrbitsView.Gift]) {
         #if DEBUG
@@ -782,6 +851,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     deinit {
         self.orbitGiftsDisposable?.dispose()
+        self.ayuExtrasDisposable?.dispose()
         self.forumTopicExceptionsDisposable?.dispose()
         self.personalChannelsDisposable?.dispose()
         self.dataDisposable?.dispose()

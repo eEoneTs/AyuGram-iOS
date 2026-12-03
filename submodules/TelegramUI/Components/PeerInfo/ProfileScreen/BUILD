@@ -153,6 +153,8 @@ swift_library(
         "//submodules/TelegramUI/Components/CoreList",
         "//submodules/TelegramUI/Components/PeerInfo/ProfileModel",
         "//submodules/TelegramUI/Components/PeerInfo/ProfileMotion",
+        "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//submodules/TelegramUI/Components/PeerInfo/ProfileMusicAnalysis",
         "//submodules/AudioFeatureExtraction",
         "//submodules/TelegramUI/Components/EmojiTextAttachmentView",

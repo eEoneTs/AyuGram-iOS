@@ -236,6 +236,8 @@ public struct ProfileSnapshot: Equatable {
     public var isMyProfile: Bool = false
     /// A media-only page's title kind (its avatar: Saved Messages' or My Notes' icon, else the saved peer's).
     public var savedMessagesTitle: ProfileSavedMessagesTitle?
+    public var ayuFakePhone: String?
+    public var ayuExtraRows: [ProfileInfoRow] = []
 
     public init(title: String, statusText: String, level: Int?, badge: ProfileBadge?, look: ProfileLook, buttons: [ProfileButtonKind], isContact: Bool, isSupport: Bool, isDeleted: Bool, isBot: Bool, isFake: Bool, isScam: Bool, isBlocked: Bool, phone: String?, usernames: ProfileUsernames?, birthday: ProfileBirthday?, about: String?, note: String?, headerHasMore: Bool, canReport: Bool, hasEncryptionKey: Bool, isSecretChat: Bool = false, isUnofficialRisk: Bool = false, callEntries: [ProfileCallEntry] = [], reaction: ProfileReactionState? = nil, notification: ProfileNotificationState = ProfileNotificationState(isMuted: false, isSoundEnabled: true), moreMenu: ProfileMoreMenuInput = ProfileMoreMenuInput(isSecretChat: false, isContact: false, isSupport: false, isDeleted: false, isBlocked: false, hasPhone: false, hasEncryptionKey: false, sendsPaidMessages: false, giftsDisallowed: false, walletAvailable: false, canTranslateChat: false, autoDeleteSeconds: nil, sharingDisabled: false, canReport: false), rowContext: ProfileRowContext = ProfileRowContext(accountIsFromUS: false, birthdayGiftAllowed: true, canTranslateBio: false)) {
         self.title = title
@@ -304,6 +306,8 @@ public enum ProfileInfoRow: Equatable {
     /// copies the description, when there is one (`canCopy`; today's bio menu guards on an empty bio).
     case fakeChannelWarning(canCopy: Bool)
     case scamChannelWarning(canCopy: Bool)
+    case ayuFakePhone(String)
+    case ayuValue(key: String, label: String, value: String, copy: String?)
 }
 
 /// A card before the info card, in today's order (A §2.1.1).
@@ -399,6 +403,9 @@ public func profileContent(_ s: ProfileSnapshot) -> ProfileContent {
     if let phone = s.phone, !phone.isEmpty {
         infoRows.append(.phone(phone, isAnonymous: phone.hasPrefix("+888")))
     }
+    if let ayuFakePhone = s.ayuFakePhone, !ayuFakePhone.isEmpty {
+        infoRows.append(.ayuFakePhone(ayuFakePhone))
+    }
     if let usernames = s.usernames, !usernames.main.isEmpty {
         infoRows.append(.username(main: usernames.main, additional: usernames.additional))
     }
@@ -443,6 +450,7 @@ public func profileContent(_ s: ProfileSnapshot) -> ProfileContent {
     if !movesTrailing {
         infoRows.append(contentsOf: businessRows)
     }
+    infoRows.append(contentsOf: s.ayuExtraRows)
 
     var actionRows: [ProfileActionRow] = []
     // My Profile has none of them (today's are under `!isMyProfile`, PIT:446).

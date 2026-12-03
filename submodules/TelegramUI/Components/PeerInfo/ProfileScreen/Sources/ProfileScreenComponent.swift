@@ -177,6 +177,10 @@ final class ProfileScreenComponent: Component {
             return "scam"
         case .channelDescription:
             return "description"
+        case .ayuFakePhone:
+            return "ayuFakePhone"
+        case let .ayuValue(key, _, _, _):
+            return "ayu.\(key)"
         }
     }
 
@@ -354,6 +358,13 @@ final class ProfileScreenComponent: Component {
             case .scamGroupWarning:
                 label = strings.Channel_Info_Description
                 value = strings.GroupInfo_ScamGroupWarning
+            case let .ayuFakePhone(number):
+                label = ayuProfileFakePhoneLabel(strings: strings)
+                value = ayuProfileFormattedNumber(number)
+                valueText = NSAttributedString(string: value, attributes: ProfileInfoCardView.valueAttributes(color: colors.accentAction))
+            case let .ayuValue(_, rowLabel, rowValue, _):
+                label = rowLabel
+                value = rowValue
             case .businessHours, .location:
                 // Rows drawn by views of their own; the row keeps its tap, menu and highlight.
                 guard let custom = textContext.customRows[rowId] else {
@@ -1179,6 +1190,7 @@ final class ProfileScreenComponent: Component {
                 self.snapshot = ProfileSnapshot(data: data, context: context, presentationData: component.presentationData, isOpenedFromChat: component.isOpenedFromChat, sharedMediaFromForumTopic: self.controller?.sharedMediaFromForumTopic, videoCallsEnabled: availableSize.width > 320.0, callEntries: component.callEntries, reaction: component.reaction, accountIsFromUS: component.accountIsFromUS, thread: self.controller?.actionEnvironment.thread, channelBoostLevel: self.controller?.actionEnvironment.channelBoostStatus?.level, isMyProfile: data.peer?.id == context.account.peerId && profileEntryIsMyProfile(self.controller?.entry ?? .generic), canTranslateText: { text in
                     return canTranslateText(context: context, text: text, showTranslate: translationSettings.showTranslate, showTranslateIfTopical: false, ignoredLanguages: translationSettings.ignoredLanguages).canTranslate
                 })
+                self.snapshot?.ayuApplyInfoExtras(data: data, context: context, presentationData: component.presentationData)
             } else {
                 self.snapshot = nil
             }

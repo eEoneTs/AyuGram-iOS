@@ -240,6 +240,8 @@ func profileMenuItemAppearance(_ item: ProfileMenuItem, strings: PresentationStr
         return ProfileMenuItemAppearance(text: strings.ChannelProfile_AboutActionCopy, icon: contextIcon("Copy"), actsAfterDismissal: true)
     case .copyGroupLink:
         return ProfileMenuItemAppearance(text: strings.Conversation_ContextMenuCopy, icon: contextIcon("Copy"), actsAfterDismissal: true)
+    case .ayuCopy:
+        return ProfileMenuItemAppearance(text: strings.Conversation_ContextMenuCopy, icon: contextIcon("Copy"), actsAfterDismissal: true)
     case .copyNote:
         return ProfileMenuItemAppearance(text: strings.PeerInfo_NoteActionCopy, icon: contextIcon("Copy"), actsAfterDismissal: true)
     case .editNote:

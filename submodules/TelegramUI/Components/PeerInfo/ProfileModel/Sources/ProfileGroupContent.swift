@@ -97,5 +97,6 @@ func profileGroupContent(_ s: ProfileSnapshot, group: ProfileGroupSnapshot) -> P
         sections.append(ProfileSection(id: .members, header: nil, rows: rows, footer: nil))
     }
 
+    infoRows.append(contentsOf: s.ayuExtraRows)
     return ProfileContent(leadingCards: leadingCards, infoRows: infoRows, infoFooter: s.hasVerification ? .verification : nil, sections: sections)
 }

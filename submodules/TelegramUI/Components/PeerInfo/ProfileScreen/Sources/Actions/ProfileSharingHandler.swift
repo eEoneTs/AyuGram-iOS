@@ -80,6 +80,10 @@ final class ProfileSharingHandler: ProfileActionHandler {
             self.translateBio()
         case .copyNote:
             self.copyNote()
+        case let .ayuCopyText(text):
+            ayuProfileCopyText(environment: self.environment, text: text)
+        case let .ayuShowFakePhone(number):
+            ayuProfileShowFakePhone(environment: self.environment, number: number)
         case let .shareLink(url):
             // Today's `openShareLink`: the share sheet for a link (a gift collection's).
             self.presentLinkShare(url: url, collectibleItemInfo: nil)

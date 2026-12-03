@@ -89,5 +89,6 @@ func profileChannelContent(_ s: ProfileSnapshot, channel: ProfileChannelSnapshot
     if channel.hasCachedData && channel.showsDirectMessagesCard {
         sections.append(ProfileSection(id: .directMessages, header: nil, rows: [.directMessagesCard], footer: nil))
     }
+    infoRows.append(contentsOf: s.ayuExtraRows)
     return ProfileContent(leadingCards: leadingCards, infoRows: infoRows, infoFooter: s.hasVerification ? .verification : nil, sections: sections)
 }

@@ -162,6 +162,13 @@ public func profileRowInteraction(_ row: ProfileInfoRow, context: ProfileRowCont
         return ProfileRowInteraction(tap: .none, menu: menu)
     case .fakeWarning, .scamWarning, .fakeBotWarning, .scamBotWarning:
         return ProfileRowInteraction(tap: .none, menu: [])
+    case let .ayuFakePhone(number):
+        return ProfileRowInteraction(tap: .perform(.ayuShowFakePhone(number)), menu: [menuItem(.ayuCopy, .ayuCopyText(number))])
+    case let .ayuValue(_, _, _, copy):
+        if let copy, !copy.isEmpty {
+            return ProfileRowInteraction(tap: .none, menu: [menuItem(.ayuCopy, .ayuCopyText(copy))])
+        }
+        return ProfileRowInteraction(tap: .none, menu: [])
     case .businessHours:
         // My Profile's Edit and Remove (BIZ:40-83): Remove's submenu confirms.
         if context.isMyProfile {

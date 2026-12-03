@@ -1396,9 +1396,11 @@ extension PeerInfoScreenNode {
                             guard let navigationController else {
                                 return
                             }
-                            context.sharedContext.pushPeerInfoController(context: context, peer: floatProfilePeer, push: { [weak navigationController] controller in
-                                navigationController?.pushViewController(controller)
-                            })
+                            Task { @MainActor in
+                                context.sharedContext.pushPeerInfoController(context: context, peer: floatProfilePeer, push: { [weak navigationController] controller in
+                                    navigationController?.pushViewController(controller)
+                                })
+                            }
                         })
                     }))
                     if let separatorIndex = items.firstIndex(where: { item in

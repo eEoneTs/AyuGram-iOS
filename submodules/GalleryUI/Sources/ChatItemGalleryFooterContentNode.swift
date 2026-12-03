@@ -1583,7 +1583,16 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                     isPlaying: !self.currentIsPaused,
                     displaySeekControls: self.hasSeekControls,
                     togglePlayback: { [weak self] in self?.playbackControlPressed() },
-                    seek: { [weak self] isForward in isForward ? self?.forwardButtonPressed() : self?.backwardButtonPressed() },
+                    seek: { [weak self] isForward in
+                        guard let self else {
+                            return
+                        }
+                        if isForward {
+                            self.forwardButtonPressed()
+                        } else {
+                            self.backwardButtonPressed()
+                        }
+                    },
                     isFooter: true,
                     accessibilityStrings: self.strings
                 )),

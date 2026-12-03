@@ -1393,10 +1393,12 @@ extension PeerInfoScreenNode {
                         let context = self.context
                         let navigationController = self.controller?.navigationController as? NavigationController
                         ayuGramOpenFloatingProfile(context: context, peer: floatProfilePeer, openFull: { [weak navigationController] in
-                            guard let navigationController, let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: floatProfilePeer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                            guard let navigationController else {
                                 return
                             }
-                            navigationController.pushViewController(controller)
+                            context.sharedContext.pushPeerInfoController(context: context, peer: floatProfilePeer, push: { [weak navigationController] controller in
+                                navigationController?.pushViewController(controller)
+                            })
                         })
                     }))
                     if let separatorIndex = items.firstIndex(where: { item in

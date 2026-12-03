@@ -954,7 +954,7 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
                 cameraPreviewView.addGestureRecognizer(tapGestureRecognizer)
                 self.modernCameraTapGestureRecognizer = tapGestureRecognizer
 
-                let enableAnimations = controller.context.sharedContext.energyUsageSettings.fullTranslucency
+                let enableAnimations = controller.context.sharedContext.energyUsageSettings.fullTranslucency && !SGSimpleSettings.shared.disableGalleryCameraPreview
                 self.modernCameraHasLivePreview = enableAnimations
 
                 // Without a live preview the session is stopped right after its first frames (the camera starts
@@ -993,8 +993,6 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
                     secondaryPreviewView: nil
                 )
                 self.modernCamera = camera
-                let enableAnimations = controller.context.sharedContext.energyUsageSettings.fullTranslucency && !SGSimpleSettings.shared.disableGalleryCameraPreview
-                self.modernCameraHasLivePreview = enableAnimations
             case .editorCamera:
                 let cameraImpl = LegacyCameraImpl.shared
                 var cameraPosition: Camera.Position = .back

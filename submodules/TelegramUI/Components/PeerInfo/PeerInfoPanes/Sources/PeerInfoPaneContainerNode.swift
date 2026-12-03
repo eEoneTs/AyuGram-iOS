@@ -24,6 +24,7 @@ import HorizontalTabsComponent
 import GlassBackgroundComponent
 import EdgeEffect
 import PeerInfoData
+import SGSettingsUI
 
 public final class PeerInfoPaneWrapper {
     public let key: PeerInfoPaneKey
@@ -614,7 +615,7 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
     private let peerId: EnginePeer.Id
     private let chatLocation: ChatLocation
     private let chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
-    var ayuBackgroundOverride: UIColor?
+    public var ayuBackgroundOverride: UIColor?
     private let isMediaOnly: Bool
     private let sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?
     

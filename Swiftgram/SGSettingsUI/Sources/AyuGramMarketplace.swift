@@ -839,9 +839,9 @@ private func ayuMarketOpenAuthor(context: AccountContext, plugin: AyuGramMarketP
             guard let peer, let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else {
                 return
             }
-            if let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer._asPeer(), mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-                navigation.pushViewController(controller)
-            }
+            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
+                navigation?.pushViewController(controller)
+            })
         })
         return
     }
@@ -854,9 +854,9 @@ private func ayuMarketOpenAuthor(context: AccountContext, plugin: AyuGramMarketP
         guard let peer, let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else {
             return
         }
-        if let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer._asPeer(), mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-            navigation.pushViewController(controller)
-        }
+        context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
+            navigation?.pushViewController(controller)
+        })
     })
 }
 
@@ -2046,7 +2046,7 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
         let width = max(200.0, layoutWidth)
 
         if let scan = plugin.scan {
-            var rows: [(String, UIColor, String)] = [
+            var rows: [(symbol: String, color: UIColor, text: String)] = [
                 (scan.verdict == "clean" ? "checkmark.shield.fill" : (scan.verdict == "danger" ? "xmark.shield.fill" : "exclamationmark.shield.fill"), ayuMarketVerdictColor(scan.verdict), ayuMarketVerdictText(scan.verdict, locale: self.locale))
             ]
             for finding in scan.findings {
@@ -2083,7 +2083,7 @@ private final class AyuGramMarketDetailController: ViewController, UIScrollViewD
             self.sectionCards.append(self.makeGlassCard(title: i18n("Ayu.Market.Changes", self.locale) + " · v" + plugin.version, content: label, theme: theme, baseFont: baseFont, width: width))
         }
 
-        let permRows: [(String, UIColor, String)]
+        let permRows: [(symbol: String, color: UIColor, text: String)]
         if plugin.permissions.isEmpty {
             permRows = [("checkmark.circle.fill", AyuGramRowColor.green, i18n("Ayu.Plugins.NoPermissions", self.locale))]
         } else {

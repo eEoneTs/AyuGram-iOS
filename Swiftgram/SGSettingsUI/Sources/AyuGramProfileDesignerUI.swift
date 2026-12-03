@@ -239,54 +239,60 @@ func ayuGramOpenProfileDesigner(context: AccountContext, push: @escaping (ViewCo
             let baseStyle = own.entry.style ?? AyuGramProfileStyle.standard
             let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId))
             |> deliverOnMainQueue).startStandalone(next: { peer in
-                guard let peer, let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                guard let peer else {
                     showError("Ayu.Designer.LoadFailed")
                     return
                 }
-                AyuGramProfileDesigner.shared.begin(peerId: rawId, layout: baseStyle.layout ?? [:])
-                push(controller)
-                let panel = AyuProfileDesignerPanel(locale: locale, theme: presentationData.theme)
-                let layoutPanel: () -> Void = { [weak panel, weak controller] in
-                    guard let panel, let view = controller?.view else {
+                Task { @MainActor in
+                    guard let controller = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                        showError("Ayu.Designer.LoadFailed")
                         return
                     }
-                    let width = min(view.bounds.width - 24.0, 520.0)
-                    let bottom = view.safeAreaInsets.bottom
-                    panel.frame = CGRect(x: floor((view.bounds.width - width) / 2.0), y: view.bounds.height - bottom - 12.0 - 148.0, width: width, height: 148.0)
-                }
-                controller.view.addSubview(panel)
-                layoutPanel()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: {
-                    layoutPanel()
-                    if let view = controller.view {
-                        view.bringSubviewToFront(panel)
+                    AyuGramProfileDesigner.shared.begin(peerId: rawId, layout: baseStyle.layout ?? [:])
+                    push(controller)
+                    let panel = AyuProfileDesignerPanel(locale: locale, theme: presentationData.theme)
+                    let layoutPanel: () -> Void = { [weak panel, weak controller] in
+                        guard let panel, let view = controller?.view else {
+                            return
+                        }
+                        let width = min(view.bounds.width - 24.0, 520.0)
+                        let bottom = view.safeAreaInsets.bottom
+                        panel.frame = CGRect(x: floor((view.bounds.width - width) / 2.0), y: view.bounds.height - bottom - 12.0 - 148.0, width: width, height: 148.0)
                     }
-                })
-                panel.cancel = { [weak panel, weak controller] in
-                    panel?.markFinished()
-                    AyuGramProfileDesigner.shared.end()
-                    controller?.dismiss()
-                }
-                panel.save = { [weak panel, weak controller] in
-                    panel?.setBusy(true)
-                    var style = baseStyle
-                    style.layout = AyuGramProfileDesigner.shared.draft.isEmpty ? nil : AyuGramProfileDesigner.shared.draft
-                    let change: AyuGramProfileStyleChange = style.isStandard ? .clear : .set(style)
-                    AyuGramProfileRelay.shared.updateOwn(accountId: accountId, patch: AyuGramProfilePatch(style: change), completion: { result in
-                        DispatchQueue.main.async {
-                            panel?.setBusy(false)
-                            switch result {
-                            case .success:
-                                panel?.markFinished()
-                                AyuGramProfileDesigner.shared.end()
-                                controller?.dismiss()
-                                let data = context.sharedContext.currentPresentationData.with { $0 }
-                                present(UndoOverlayController(presentationData: data, content: .succeed(text: i18n("Ayu.Designer.Saved", locale), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }))
-                            case .failure:
-                                showError("Ayu.Designer.SaveFailed")
-                            }
+                    controller.view.addSubview(panel)
+                    layoutPanel()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: {
+                        layoutPanel()
+                        if let view = controller.view {
+                            view.bringSubviewToFront(panel)
                         }
                     })
+                    panel.cancel = { [weak panel, weak controller] in
+                        panel?.markFinished()
+                        AyuGramProfileDesigner.shared.end()
+                        controller?.dismiss()
+                    }
+                    panel.save = { [weak panel, weak controller] in
+                        panel?.setBusy(true)
+                        var style = baseStyle
+                        style.layout = AyuGramProfileDesigner.shared.draft.isEmpty ? nil : AyuGramProfileDesigner.shared.draft
+                        let change: AyuGramProfileStyleChange = style.isStandard ? .clear : .set(style)
+                        AyuGramProfileRelay.shared.updateOwn(accountId: accountId, patch: AyuGramProfilePatch(style: change), completion: { result in
+                            DispatchQueue.main.async {
+                                panel?.setBusy(false)
+                                switch result {
+                                case .success:
+                                    panel?.markFinished()
+                                    AyuGramProfileDesigner.shared.end()
+                                    controller?.dismiss()
+                                    let data = context.sharedContext.currentPresentationData.with { $0 }
+                                    present(UndoOverlayController(presentationData: data, content: .succeed(text: i18n("Ayu.Designer.Saved", locale), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }))
+                                case .failure:
+                                    showError("Ayu.Designer.SaveFailed")
+                                }
+                            }
+                        })
+                    }
                 }
             })
         }

@@ -62,11 +62,11 @@ private enum ChatListRecentEntryStableId: Hashable {
 private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry) -> Bool {
     let hidden = AyuGramHiddenChats.shared
     switch entry {
-    case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _):
+    case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _, _):
         return hidden.isHidden(peer.id.toInt64())
     case let .globalPeer(peer, _, _, _, _, _, _, _, _, _, _):
         return hidden.isHidden(peer.peer.id.toInt64())
-    case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _):
+    case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _, _):
         return hidden.isHidden(peer.id.toInt64())
     case let .topic(peer, _, _, _, _, _):
         return hidden.isHidden(peer.id.toInt64())

@@ -22,7 +22,7 @@ extension ProfilePageCore {
     /// where it does not.
     func avatarTap(scroll: CGFloat) -> ProfileAvatarTap? {
         // A media-only page's header is always collapsed: no stories, photo or gallery under it (slice 7a review I2).
-        if self.snapshot?.isMediaOnly == true {
+        if self.snapshot?.isMediaOnly == true || self.ayuDesigner.info?.designing == true {
             return nil
         }
         // A topic's icon (slice 5d): its own tap, no photo, stories or upload.

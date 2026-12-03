@@ -1064,7 +1064,20 @@ final class ProfileHeaderView: UIView {
         let nameRest = rest.nameFrame
         let nameRestCenter = CGPoint(x: nameRest.midX, y: nameRest.midY)
         let titleDesign = self.ayuDesignPoses["title"] ?? .identity
-        let nameScale = titles.nameScale * titleDesign.scale
+        var nameScale = titles.nameScale * titleDesign.scale
+        if let geometry = self.restGeometry, nameRest.width > 0.0, titles.titleFraction > 0.0 {
+            let room: CGFloat
+            if let insets = geometry.titleRoomInsets {
+                room = max(0.0, geometry.bandWidth - insets.left - insets.right)
+            } else {
+                room = geometry.titleRoomWidth
+            }
+            let fontRatio = ProfileCollapseMetrics.titleNameFontSize / ProfileCollapseMetrics.nameFontSize
+            let dockedLimit = max(room, 1.0) / nameRest.width
+            let dockedScale = min(fontRatio, dockedLimit)
+            let maxScale = ProfileCurve.mix(max(nameScale, dockedScale), dockedScale, titles.titleFraction)
+            nameScale = min(nameScale, maxScale)
+        }
         let nameCenter = CGPoint(x: titles.nameCenter.x + titleDesign.offset.x, y: titles.nameCenter.y + titleDesign.offset.y)
         let nameSize = CGSize(width: nameRest.width * nameScale, height: nameRest.height * nameScale)
         writer.bounds(self.nameContainer, CGRect(origin: CGPoint(), size: nameSize))

@@ -75,6 +75,15 @@ extension ProfilePageCore {
         if let headerColorView = self.headerColorView {
             writer.frame(headerColorView, headerColorView.restFrame.offsetBy(dx: 0.0, dy: pose.contentShift))
         }
+        if let coverView = self.ayuCoverMotionView {
+            let coverAlpha = max(0.0, min(1.0, 1.0 - expand))
+            writer.frame(coverView, self.ayuCoverRestFrame.offsetBy(dx: 0.0, dy: pose.contentShift))
+            writer.alpha(coverView, coverAlpha)
+            if let soundView = self.ayuSoundMotionView {
+                writer.frame(soundView, self.ayuSoundRestFrame.offsetBy(dx: 0.0, dy: pose.contentShift))
+                writer.alpha(soundView, coverAlpha)
+            }
+        }
         writer.frame(self.topDimmingView, CGRect(x: 0.0, y: input.scroll, width: self.pageScroller.bounds.width, height: ProfileTopDimmingView.height))
         // No dimming over a light photo's top: the keys and the status bar turn dark there instead.
         let topLightness = self.photoView.currentPageTopLightness()

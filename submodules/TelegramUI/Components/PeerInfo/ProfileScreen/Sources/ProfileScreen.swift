@@ -751,11 +751,16 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         }
         self.ayuExtrasPeerId = peer.id
         self.ayuExtrasDisposable?.dispose()
+        self.ayuExtrasDelivered = false
         self.ayuExtrasDisposable = (combineLatest(queue: Queue.mainQueue(), ayuGramProfileEntrySignal(peerId: peer.id), ayuGramFakeNftItems(engine: self.context.engine, peerId: peer.id))
         |> deliverOnMainQueue).startStrict(next: { [weak self] entry, fakeItems in
             guard let self else {
                 return
             }
+            if self.ayuExtrasDelivered && self.ayuEntry == entry && self.ayuFakeItems == fakeItems {
+                return
+            }
+            self.ayuExtrasDelivered = true
             self.ayuEntry = entry
             self.ayuFakeItems = fakeItems
             if self.orbitGiftsContext != nil {
@@ -767,8 +772,25 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
                     self.deliverOrbitGifts(gifts)
                 }
             }
-            self.relayoutPage()
+            self.ayuScheduleRelayout()
         })
+    }
+
+    private var ayuExtrasDelivered = false
+    private var ayuRelayoutScheduled = false
+
+    private func ayuScheduleRelayout() {
+        if self.ayuRelayoutScheduled {
+            return
+        }
+        self.ayuRelayoutScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.ayuRelayoutScheduled = false
+            self.relayoutPage()
+        }
     }
 
     var ayuHasCoverMedia: Bool {

@@ -119,6 +119,10 @@ final class ProfilePageCore {
     /// The header's colours over a standard page (`ProfileColorExtent.header`), made by the first coloured header and
     /// kept; whether it shows now (the reveal of a chat tab's wallpaper fades it with the backdrop).
     var headerColorView: ProfileHeaderColorView?
+    var ayuCoverMotionView: UIView?
+    var ayuCoverRestFrame = CGRect()
+    var ayuSoundMotionView: UIView?
+    var ayuSoundRestFrame = CGRect()
     var isHeaderColorShown = false
     /// The same profile's colours and their edge, while it is coloured in its header only: the pattern's overlay and the
     /// bar's colour as they scroll away.

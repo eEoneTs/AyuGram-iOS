@@ -294,6 +294,9 @@ extension ProfilePageCore {
             designer.savedScrollEnabled = self.pageScroller.isScrollEnabled
         }
         self.pageScroller.isScrollEnabled = false
+        if abs(self.pageScroller.offset) > 0.5 {
+            self.pageScroller.setOffset(0.0)
+        }
     }
 
     func ayuRemoveDesignerGestures() {

@@ -696,6 +696,7 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
     public var openAddStory: (() -> Void)?
     public var openShareLink: ((String) -> Void)?
     public var paneDidScroll: (() -> Void)?
+    public var ayuPaneOverscrolledAtTop: (() -> Void)?
     
     public var ensurePaneRectVisible: ((UIView, CGRect) -> Void)?
     
@@ -1378,6 +1379,11 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                 if pane.node.supernode == nil {
                     self.insertSubnode(pane.node, at: 0)
                     paneWasAdded = true
+                }
+                if let giftsPane = pane.node as? PeerInfoGiftsPaneNode, giftsPane.ayuOverscrolledAtTop == nil {
+                    giftsPane.ayuOverscrolledAtTop = { [weak self] in
+                        self?.ayuPaneOverscrolledAtTop?()
+                    }
                 }
                 let indexOffset = CGFloat(index - updatedCurrentIndex)
                 

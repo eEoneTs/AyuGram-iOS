@@ -2093,6 +2093,8 @@ final class ProfileScreenComponent: Component {
         private func ayuUpdateCover(peerId: EnginePeer.Id?, height: CGFloat, width: CGFloat, isMediaOnly: Bool, topInset: CGFloat) {
             let media = isMediaOnly ? nil : peerId.flatMap { ayuProfileCoverMedia(peerId: $0) }
             guard let peerId, let media else {
+                self.core.ayuCoverMotionView = nil
+                self.core.ayuSoundMotionView = nil
                 if let view = self.ayuCoverView {
                     self.ayuCoverView = nil
                     view.isActive = false
@@ -2128,7 +2130,10 @@ final class ProfileScreenComponent: Component {
                 contentView.insertSubview(view, at: 0)
             }
             let shift = -self.pageContentView.bounds.minY
-            view.frame = CGRect(x: 0.0, y: shift, width: width, height: max(1.0, height))
+            let coverRest = CGRect(x: 0.0, y: 0.0, width: width, height: max(1.0, height))
+            self.core.ayuCoverRestFrame = coverRest
+            self.core.ayuCoverMotionView = view
+            view.frame = coverRest.offsetBy(dx: 0.0, dy: shift)
             view.setMedia(url: media.url, isVideo: media.isVideo)
             view.isMuted = self.ayuSoundMuted
             view.brightness = ayuProfileCoverBrightness(peerId: peerId)
@@ -2162,8 +2167,13 @@ final class ProfileScreenComponent: Component {
                     button.bringSubviewToFront(imageView)
                 }
                 button.accessibilityLabel = self.ayuSoundMuted ? "Unmute" : "Mute"
-                button.frame = CGRect(x: width - 16.0 - 40.0, y: shift + topInset + 52.0, width: 40.0, height: 40.0)
+                let soundRest = CGRect(x: width - 16.0 - 40.0, y: topInset + 52.0, width: 40.0, height: 40.0)
+                self.core.ayuSoundRestFrame = soundRest
+                self.core.ayuSoundMotionView = button
+                button.frame = soundRest.offsetBy(dx: 0.0, dy: shift)
+                button.alpha = view.alpha
             } else {
+                self.core.ayuSoundMotionView = nil
                 if let button = self.ayuSoundButton {
                     self.ayuSoundButton = nil
                     button.removeFromSuperview()
@@ -4432,6 +4442,13 @@ final class ProfileScreenComponent: Component {
                 }
                 self.chatTabMayHaveChanged()
             }
+            paneContainer.ayuPaneOverscrolledAtTop = { [weak self] in
+                guard let self, self.controller?.selection.holdsTabs != true else {
+                    return
+                }
+                self.pageScroller.haltMotion()
+                self.pageScroller.scroll(to: 0.0)
+            }
             paneContainer.requestExpandTabs = { [weak self] in
                 guard let self, let pinnedOffset = self.pinnedOffset() else {
                     return false
@@ -4592,7 +4609,7 @@ final class ProfileScreenComponent: Component {
             // The page holds while the tab has its own navigation content, and (today's, slice 4b) while stories are
             // selected or a tab reorders.
             // A media-only page never scrolls: its tabs stay locked at the top (today's, PIS:1399; slice 7a).
-            let isScrollEnabled = self.appliedNavigationContentNode == nil && !controller.selection.holdsTabs && !(self.snapshot?.isMediaOnly ?? false)
+            let isScrollEnabled = self.appliedNavigationContentNode == nil && !controller.selection.holdsTabs && !(self.snapshot?.isMediaOnly ?? false) && self.core.ayuDesigner.info?.designing != true
             if self.pageScroller.isScrollEnabled != isScrollEnabled {
                 self.pageScroller.isScrollEnabled = isScrollEnabled
             }

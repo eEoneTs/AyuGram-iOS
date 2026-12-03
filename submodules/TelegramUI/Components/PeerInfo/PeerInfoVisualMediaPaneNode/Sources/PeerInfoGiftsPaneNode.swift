@@ -142,6 +142,8 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
     
     public var openShareLink: ((String) -> Void)?
     public var ayuOpenFakeGiftsEditor: (() -> Void)?
+    public var ayuOverscrolledAtTop: (() -> Void)?
+    private var ayuOverscrollFired = false
     
     private let collectionsMaxCount: Int
     
@@ -388,9 +390,14 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
     
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         self.updateScrolling(interactive: true, transition: .immediate)
+        if scrollView.isTracking && scrollView.contentOffset.y < -44.0 && !self.ayuOverscrollFired, let overscrolled = self.ayuOverscrolledAtTop {
+            self.ayuOverscrollFired = true
+            overscrolled()
+        }
     }
     
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        self.ayuOverscrollFired = false
         cancelContextGestures(view: scrollView)
     }
     

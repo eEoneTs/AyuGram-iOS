@@ -271,9 +271,11 @@ public func ayuGramHistoryController(context: AccountContext, messageId: Message
                 guard let peer else {
                     return
                 }
-                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { profile in
-                    (controller.navigationController as? NavigationController)?.pushViewController(profile)
-                })
+                Task { @MainActor in
+                    context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { profile in
+                        (controller.navigationController as? NavigationController)?.pushViewController(profile)
+                    })
+                }
             })
         case let .chat(peer, id):
             context.sharedContext.navigateToChat(accountId: context.account.id, peerId: PeerId(peer), messageId: MessageId(peerId: PeerId(peer), namespace: Namespaces.Message.Cloud, id: id))

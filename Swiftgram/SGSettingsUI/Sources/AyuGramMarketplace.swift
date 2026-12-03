@@ -839,9 +839,11 @@ private func ayuMarketOpenAuthor(context: AccountContext, plugin: AyuGramMarketP
             guard let peer, let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else {
                 return
             }
-            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
-                navigation?.pushViewController(controller)
-            })
+            Task { @MainActor in
+                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
+                    navigation?.pushViewController(controller)
+                })
+            }
         })
         return
     }
@@ -854,9 +856,11 @@ private func ayuMarketOpenAuthor(context: AccountContext, plugin: AyuGramMarketP
         guard let peer, let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else {
             return
         }
-        context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
-            navigation?.pushViewController(controller)
-        })
+        Task { @MainActor in
+            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigation] controller in
+                navigation?.pushViewController(controller)
+            })
+        }
     })
 }
 

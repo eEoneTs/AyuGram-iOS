@@ -1195,6 +1195,11 @@ public protocol PeerInfoScreen: ViewController {
     func updateProfileVideo(_ image: UIImage, video: Any?, values: Any?, markup: UploadPeerPhotoMarkup?)
 }
 
+public extension PeerInfoScreen {
+    func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
+    }
+}
+
 public extension EngineRawPeer {
     func canSetupAutoremoveTimeout(accountPeerId: EnginePeer.Id) -> Bool {
         if let _ = self as? TelegramSecretChat {

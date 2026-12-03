@@ -105,7 +105,7 @@ public final class ChatListNodeInteraction {
     }
     
     let activateSearch: () -> Void
-    let openSGAnnouncement: (String, String, Bool, Bool) -> Void
+    public let openSGAnnouncement: (String, String, Bool, Bool) -> Void
     let peerSelected: (EnginePeer, EnginePeer?, Int64?, ChatListNodeEntryPromoInfo?, Bool) -> Void
     let disabledPeerSelected: (EnginePeer, Int64?, ChatListDisabledPeerReason) -> Void
     let togglePeerSelected: (EnginePeer, Int64?) -> Void

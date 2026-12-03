@@ -80,6 +80,8 @@ extension ProfilePageCore {
         let strings = page.strings
         let hasPhoto = page.hasPhoto
         let titleRowButtonCount = page.titleRowButtonCount
+        self.ayuRefreshDesignInfo()
+        self.ayuUpdateServerPresence()
 
         var input = ProfileHeaderLayoutInput(
             width: availableSize.width,
@@ -119,6 +121,9 @@ extension ProfilePageCore {
             let content = ProfilePageCore.musicContent(track, strings: strings)
             musicContent = content
             input.musicIslandWidth = ProfileMusicIslandView.measure(content)
+        }
+        if self.ayuDesigner.serverText != nil {
+            input.serverLineHeight = 20.0
         }
 
         let nameLines = ProfileHeaderView.nameLines(snapshot: snapshot, maxWidth: profileHeaderLayout(input).nameMaxWidth)
@@ -174,6 +179,7 @@ extension ProfilePageCore {
             CATransaction.commit()
         }
         // A Saved sub-chat's header shows the saved peer (today's `savedMessagesPeer ?? peer`, slice 7a).
+        self.headerView.ayuServerText = self.ayuDesigner.serverText
         self.headerView.update(context: context, peer: page.headerPeer, snapshot: snapshot, nameLines: nameLines, layout: layout, bandMinX: bandMinX, bandWidth: bandWidth, titleMaxWidth: titleMaxWidth, colors: colors, pills: pills, theme: theme, strings: strings, transition: transition)
         self.applyAvatarUpload()
         self.headerView.updateStoryRing(self.isEditing ? nil : self.storyRing, colors: profileStoryRingColors(context: context, theme: theme, peer: self.peer), isLoading: self.isLoadingStories, transition: transition)

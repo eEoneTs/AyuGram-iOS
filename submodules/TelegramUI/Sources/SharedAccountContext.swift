@@ -5662,9 +5662,6 @@ private func profileScreenRoute(context: AccountContext, peer: EnginePeer) -> Pr
     let appConfigurationValue: (String) -> Any? = { key in
         return context.getAppConfigValue(key)
     }
-    if AyuGramProfileDesigner.shared.activePeerId != nil && peer.id == context.account.peerId {
-        return .today
-    }
     let profileV2Enabled = AyuGramSettings.shared.extra.profileV2 || context.sharedContext.immediateExperimentalUISettings.profileV2
     if ProfileV2Killswitch.opensProfileV2(debugFlag: profileV2Enabled, botHasProfileWidget: false, appConfigurationValue: appConfigurationValue) {
         return .v2

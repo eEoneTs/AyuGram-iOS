@@ -151,6 +151,8 @@ protocol ProfilePageCoreController: AnyObject {
     func pageCoreRoute(_ action: ProfileAction, source: ProfileActionSource)
     var ayuHasCoverMedia: Bool { get }
     func ayuOpenOrbitGift(id: String) -> Bool
+    func ayuDesignInfo() -> AyuProfileDesignInfo?
+    var ayuShowsServerPresence: Bool { get }
     #if DEBUG
     /// A page flight started (`TG_PROFILE_GIFTS_CHANGE_ON_FLING`).
     func debugPageFlightStarted()
@@ -163,6 +165,14 @@ extension ProfilePageCoreController {
     }
 
     func ayuOpenOrbitGift(id: String) -> Bool {
+        return false
+    }
+
+    func ayuDesignInfo() -> AyuProfileDesignInfo? {
+        return nil
+    }
+
+    var ayuShowsServerPresence: Bool {
         return false
     }
 }

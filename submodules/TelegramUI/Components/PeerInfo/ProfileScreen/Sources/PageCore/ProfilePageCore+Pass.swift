@@ -63,6 +63,8 @@ extension ProfilePageCore {
         titleInput.scroll = profileTitleScroll(scroll: input.scroll, photoShift: pose.contentShift)
         let titles = pose.contentShift == 0.0 ? collapse : profileCollapse(titleInput)
         let carries = self.headerCarriesScroll
+        let ayuFactor = self.ayuDesignFactor(scroll: input.scroll, expand: expand)
+        self.headerView.ayuDesignPoses = self.ayuHeaderDesignPoses(factor: ayuFactor)
         self.headerView.applyCollapse(collapse, titles: titles, scroll: input.scroll, childScroll: carries ? 0.0 : input.scroll, photoShift: pose.contentShift, hidesAvatarForPhoto: pose.isShown, panePinnedFraction: self.host?.pageCorePinnedFraction(offset: pageScroll) ?? self.headerView.panePinnedFraction, writer: writer)
         // Written at every vertex (a key recorded at some only is dropped, and the header would fly with the content).
         self.applyHeaderCarry(carries ? -input.scroll : 0.0, writer: writer)
@@ -107,6 +109,9 @@ extension ProfilePageCore {
         }
         // The cards sample the backdrop where they are on screen, the shift included.
         self.resampleCardBackgrounds(scroll: pageScroll - pose.contentShift, force: afterLayout, writer: writer)
+        writer.event {
+            self.ayuApplyPageDesign(factor: ayuFactor)
+        }
         CATransaction.commit()
     }
 

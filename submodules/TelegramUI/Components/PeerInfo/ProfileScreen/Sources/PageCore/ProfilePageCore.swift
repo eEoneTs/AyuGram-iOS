@@ -197,6 +197,11 @@ final class ProfilePageCore {
     var clubAvatarCenter = CGPoint()
     var clubAvatarRadius: CGFloat = 0.0
     var giftOrbits: ProfileGiftOrbitsView?
+    lazy var ayuDesigner: AyuProfileDesignerContext = {
+        let designer = AyuProfileDesignerContext()
+        designer.core = self
+        return designer
+    }()
     /// The pattern behind the avatar (`ProfileHeaderPatternView`) and what it shows; nil on a standard page.
     var headerPattern: ProfileHeaderPatternView?
     var headerPatternSpec: ProfileHeaderPatternView.Pattern?

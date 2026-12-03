@@ -44,6 +44,25 @@ final class ProfileHeaderView: UIView {
     static let largeBadgeSize: CGFloat = 30.0
     static let emojiStatusBadgeSize: CGFloat = 24.0
 
+    struct AyuDesignPose: Equatable {
+        var offset = CGPoint()
+        var scale: CGFloat = 1.0
+        var alpha: CGFloat = 1.0
+
+        static let identity = AyuDesignPose()
+
+        var transform: CGAffineTransform {
+            if self.offset == CGPoint() && self.scale == 1.0 {
+                return .identity
+            }
+            return CGAffineTransform(translationX: self.offset.x, y: self.offset.y).scaledBy(x: self.scale, y: self.scale)
+        }
+    }
+
+    var ayuDesignPoses: [String: AyuDesignPose] = [:]
+    var ayuServerText: String?
+    let ayuServerLabel = UILabel()
+
     private let avatar = ComponentView<Empty>()
     /// The avatar as the chat's expansion lends it: framed to the circle on screen, the 120 pt avatar inside scaled to
     /// it (slice 2a's suction), so its bounds are always its on-screen size.
@@ -104,6 +123,7 @@ final class ProfileHeaderView: UIView {
         var levelCenter: CGPoint?
         var levelBaseScale: CGFloat = 1.0
         var pillCenters: [ObjectIdentifier: CGPoint] = [:]
+        var serverCenter: CGPoint?
     }
     private var rest = Rest()
     /// The last pass left every view it moves at its rest place (`profileHeaderIsAtRest`: no scroll, no stretch, no
@@ -318,6 +338,12 @@ final class ProfileHeaderView: UIView {
         self.paneStatusLabel.alpha = 0.0
         self.statusContainer.addSubview(self.paneStatusLabel)
         self.addSubview(self.statusContainer)
+        self.ayuServerLabel.font = UIFont.systemFont(ofSize: 14.0)
+        self.ayuServerLabel.textAlignment = .center
+        self.ayuServerLabel.lineBreakMode = .byTruncatingTail
+        self.ayuServerLabel.isUserInteractionEnabled = false
+        self.ayuServerLabel.isHidden = true
+        self.addSubview(self.ayuServerLabel)
     }
 
     /// The header lies over the page's buttons and cards: only its controls take touches (a pan that starts on the name
@@ -770,6 +796,21 @@ final class ProfileHeaderView: UIView {
         self.statusLabel.transform = .identity
         self.statusLabel.alpha = 1.0
         self.statusColor = colors.status
+        if let serverCenterY = layout.serverLineCenterY, let serverText = self.ayuServerText, !serverText.isEmpty {
+            let serverFrame = CGRect(x: bandMinX + 24.0, y: serverCenterY - 10.0, width: max(0.0, bandWidth - 48.0), height: 20.0)
+            self.rest.serverCenter = CGPoint(x: serverFrame.midX, y: serverFrame.midY)
+            self.ayuServerLabel.text = serverText
+            self.ayuServerLabel.accessibilityLabel = serverText
+            self.ayuServerLabel.textColor = colors.status
+            self.ayuServerLabel.isHidden = false
+            self.ayuServerLabel.transform = .identity
+            self.ayuServerLabel.alpha = 1.0
+            transition.setBounds(view: self.ayuServerLabel, bounds: CGRect(origin: CGPoint(), size: serverFrame.size))
+            transition.setPosition(view: self.ayuServerLabel, position: CGPoint(x: serverFrame.midX, y: serverFrame.midY))
+        } else {
+            self.rest.serverCenter = nil
+            self.ayuServerLabel.isHidden = true
+        }
         self.statusTextForFade = snapshot.statusText
         self.updatePaneStatusText(animatedFrom: nil)
         transition.setBounds(view: self.statusLabel, bounds: CGRect(origin: CGPoint(), size: statusFrame.size))
@@ -948,6 +989,9 @@ final class ProfileHeaderView: UIView {
         writer.bounds(self.avatarContainer, CGRect(origin: CGPoint(), size: CGSize(width: radius * 2.0, height: radius * 2.0)))
         writer.center(self.avatarContainer, CGPoint(x: collapse.avatarCenter.x, y: collapse.avatarCenter.y + childScroll))
         writer.hidden(self.avatarContainer, radius < 0.01 || hidesAvatarForPhoto || self.hidesAvatarForStories)
+        let avatarDesign = self.ayuDesignPoses["avatar"] ?? .identity
+        writer.transform(self.avatarContainer, avatarDesign.transform)
+        writer.alpha(self.avatarContainer, avatarDesign.alpha)
         writer.event {
             // The long press only where the tap would be taken: unscrolled, the round avatar shown.
             self.avatarContainer.isGestureEnabled = self.avatarHasMenu && self.avatarTakesTaps && !hidesAvatarForPhoto && !self.hidesAvatarForStories
@@ -1019,40 +1063,44 @@ final class ProfileHeaderView: UIView {
         let searchAlpha: CGFloat = self.hidesTitleForSearch ? 0.0 : 1.0
         let nameRest = rest.nameFrame
         let nameRestCenter = CGPoint(x: nameRest.midX, y: nameRest.midY)
-        let nameScale = titles.nameScale
+        let titleDesign = self.ayuDesignPoses["title"] ?? .identity
+        let nameScale = titles.nameScale * titleDesign.scale
+        let nameCenter = CGPoint(x: titles.nameCenter.x + titleDesign.offset.x, y: titles.nameCenter.y + titleDesign.offset.y)
         let nameSize = CGSize(width: nameRest.width * nameScale, height: nameRest.height * nameScale)
         writer.bounds(self.nameContainer, CGRect(origin: CGPoint(), size: nameSize))
         // The expanded photo moves the titles down with the content (`ProfilePhotoPose.contentShift`).
-        writer.center(self.nameContainer, CGPoint(x: titles.nameCenter.x, y: titles.nameCenter.y + childScroll))
-        writer.alpha(self.nameContainer, searchAlpha)
+        writer.center(self.nameContainer, CGPoint(x: nameCenter.x, y: nameCenter.y + childScroll))
+        writer.alpha(self.nameContainer, searchAlpha * titleDesign.alpha)
         writer.center(self.nameContent, CGPoint(x: nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.nameContent, CGAffineTransform(scaleX: nameScale, y: nameScale))
         writer.alpha(self.nameContent, titles.nameBlockAlpha)
         // The one-line title sits at the docked title's centre: the band's, slid into the room between the keys.
-        writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - titles.nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
+        writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titles.titleLineScale, y: titles.titleLineScale))
         writer.alpha(self.titleLineLabel, titles.titleLineAlpha)
         for view in [self.verificationMark.view, self.statusMark.view, self.badge.view] {
             guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
                 continue
             }
-            let center = profileFollowerCenter(rest: markRest, anchorRest: nameRestCenter, anchor: titles.nameCenter, scale: nameScale)
+            let center = profileFollowerCenter(rest: markRest, anchorRest: nameRestCenter, anchor: nameCenter, scale: nameScale)
             writer.center(view, CGPoint(x: center.x, y: center.y + childScroll))
             writer.transform(view, CGAffineTransform(scaleX: nameScale, y: nameScale))
-            writer.alpha(view, titles.nameBlockAlpha * searchAlpha)
+            writer.alpha(view, titles.nameBlockAlpha * searchAlpha * titleDesign.alpha)
         }
 
         // The status follows with the title's gap and shrinks to the chat pill's 11 pt; the level and the pills ride it
         // and fade, and it re-centres.
         let statusRest = rest.statusFrame
         let statusRestCenter = CGPoint(x: statusRest.midX, y: statusRest.midY)
-        let statusScale = titles.statusScale
+        let statusDesign = self.ayuDesignPoses["status"] ?? .identity
+        let statusScale = titles.statusScale * statusDesign.scale
+        let statusCenter = CGPoint(x: titles.statusCenter.x + statusDesign.offset.x, y: titles.statusCenter.y + statusDesign.offset.y)
         let statusSize = CGSize(width: statusRest.width * statusScale, height: statusRest.height * statusScale)
         writer.bounds(self.statusContainer, CGRect(origin: CGPoint(), size: statusSize))
         // A topic's text sits 6 pt left of its centred pill, at rest (today's `:1843`, review I2).
         let topicShift: CGFloat = self.statusPill != nil ? -6.0 * max(0.0, 1.0 - titles.titleFraction) : 0.0
-        writer.center(self.statusContainer, CGPoint(x: titles.statusCenter.x + topicShift, y: titles.statusCenter.y + childScroll))
-        writer.alpha(self.statusContainer, searchAlpha)
+        writer.center(self.statusContainer, CGPoint(x: statusCenter.x + topicShift, y: statusCenter.y + childScroll))
+        writer.alpha(self.statusContainer, searchAlpha * statusDesign.alpha)
         writer.center(self.statusLabel, CGPoint(x: statusSize.width / 2.0, y: statusSize.height / 2.0))
         writer.transform(self.statusLabel, CGAffineTransform(scaleX: statusScale, y: statusScale))
         // Once the tabs pin, the open tab's status replaces the status (today's: a different text crossfades rising 5 pt,
@@ -1083,11 +1131,11 @@ final class ProfileHeaderView: UIView {
             self.paneStatusLabel.accessibilityElementsHidden = fade.paneStatusAlpha < 0.5
         }
         if let levelView = self.level.view, let levelRest = rest.levelCenter {
-            let center = profileFollowerCenter(rest: levelRest, anchorRest: statusRestCenter, anchor: titles.statusCenter, scale: statusScale)
+            let center = profileFollowerCenter(rest: levelRest, anchorRest: statusRestCenter, anchor: statusCenter, scale: statusScale)
             writer.center(levelView, CGPoint(x: center.x, y: center.y + childScroll))
             let levelScale = rest.levelBaseScale * statusScale * ProfileCurve.mix(0.5, 1.0, titles.levelFraction)
             writer.transform(levelView, CGAffineTransform(scaleX: levelScale, y: levelScale))
-            writer.alpha(levelView, titles.levelFraction * searchAlpha)
+            writer.alpha(levelView, titles.levelFraction * searchAlpha * statusDesign.alpha)
             writer.event {
                 levelView.accessibilityElementsHidden = titles.levelFraction < 0.5
             }
@@ -1096,15 +1144,49 @@ final class ProfileHeaderView: UIView {
             guard let pillRest = rest.pillCenters[ObjectIdentifier(view)] else {
                 continue
             }
-            let center = profileFollowerCenter(rest: pillRest, anchorRest: statusRestCenter, anchor: titles.statusCenter, scale: statusScale)
+            let center = profileFollowerCenter(rest: pillRest, anchorRest: statusRestCenter, anchor: statusCenter, scale: statusScale)
             writer.center(view, CGPoint(x: center.x, y: center.y + childScroll))
             writer.transform(view, CGAffineTransform(scaleX: statusScale, y: statusScale))
-            writer.alpha(view, titles.pillsAlpha * searchAlpha)
+            writer.alpha(view, titles.pillsAlpha * searchAlpha * statusDesign.alpha)
             writer.event {
                 view.accessibilityElementsHidden = titles.pillsAlpha < 0.5
                 view.isUserInteractionEnabled = titles.pillsAlpha >= 0.5
             }
         }
+        if let serverRest = rest.serverCenter, !self.ayuServerLabel.isHidden {
+            let serverDesign = self.ayuDesignPoses["server"] ?? .identity
+            let center = profileFollowerCenter(rest: serverRest, anchorRest: statusRestCenter, anchor: titles.statusCenter, scale: titles.statusScale)
+            writer.center(self.ayuServerLabel, CGPoint(x: center.x + serverDesign.offset.x, y: center.y + childScroll + serverDesign.offset.y))
+            writer.transform(self.ayuServerLabel, CGAffineTransform(scaleX: titles.statusScale * serverDesign.scale, y: titles.statusScale * serverDesign.scale))
+            writer.alpha(self.ayuServerLabel, titles.pillsAlpha * searchAlpha * serverDesign.alpha)
+        }
+    }
+
+    func ayuDesignFrame(_ key: String, in view: UIView) -> CGRect? {
+        let target: UIView
+        switch key {
+        case "avatar":
+            target = self.avatarContainer
+        case "title":
+            target = self.nameContainer
+        case "status":
+            target = self.statusContainer
+        case "server":
+            if self.ayuServerLabel.isHidden {
+                return nil
+            }
+            target = self.ayuServerLabel
+        default:
+            return nil
+        }
+        if target.isHidden || target.superview == nil {
+            return nil
+        }
+        var rect = target.convert(target.bounds, to: view)
+        if key == "title" {
+            rect = rect.insetBy(dx: -6.0, dy: -4.0)
+        }
+        return rect
     }
 
     /// The peer's story ring, or none (slice 2c). `isLoading`: the viewer is preloading the stories (today's indefinite

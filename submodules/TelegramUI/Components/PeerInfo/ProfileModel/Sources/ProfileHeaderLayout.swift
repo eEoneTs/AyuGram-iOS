@@ -26,6 +26,7 @@ public struct ProfileHeaderLayoutInput: Equatable {
     public var reservesButtonsBand: Bool = true
     /// The music island's measured width (slice 8b, F §2.7); 0 for none.
     public var musicIslandWidth: CGFloat = 0.0
+    public var serverLineHeight: CGFloat = 0.0
 
     public init(width: CGFloat, rowCenterY: CGFloat, sideInsetLeft: CGFloat, sideInsetRight: CGFloat, nameLineCount: Int, hasLevel: Bool, buttonCount: Int, cardRowHeights: [CGFloat], statusWidth: CGFloat = 0.0) {
         self.width = width
@@ -68,6 +69,8 @@ public struct ProfileHeaderLayout: Equatable {
     public let cardFrame: CGRect?
     /// Where the tabs begin.
     public let contentBottom: CGFloat
+    public var serverLineCenterY: CGFloat? = nil
+    public var serverLineInset: CGFloat = 0.0
 }
 
 /// The prototype's numbers (F §2.0-2.6), as offsets from the bar's button row centre (86 on 402 × 874).
@@ -166,12 +169,18 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
     // a pair; the island gives way to the pill on a narrow band. The row pushes everything below it down 40 (F §2.7).
     var musicIslandFrame: CGRect?
     var balancePillFrame: CGRect?
-    var rowInset: CGFloat = 0.0
+    var serverLineCenterY: CGFloat?
+    var serverLineInset: CGFloat = 0.0
+    if input.serverLineHeight > 0.0 {
+        serverLineCenterY = statusCenterY + 9.0 + input.serverLineHeight / 2.0
+        serverLineInset = input.serverLineHeight + 6.0
+    }
+    var rowInset: CGFloat = serverLineInset
     let hasIsland = input.musicIslandWidth > 0.0
     let hasBalance = input.balancePillSize.width > 0.0
     if hasIsland || hasBalance {
         let available = max(0.0, bandWidth - 2.0 * M.cardHorizontalInset)
-        let rowY = statusCenterY + ProfileMusicIslandMetrics.belowStatus
+        let rowY = statusCenterY + ProfileMusicIslandMetrics.belowStatus + serverLineInset
         let rowHeight = ProfileMusicIslandMetrics.height
         let balanceWidth = hasBalance ? min(input.balancePillSize.width, available) : 0.0
         let gap = hasIsland && hasBalance ? M.musicRowGap : 0.0
@@ -184,7 +193,7 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
         if hasBalance {
             balancePillFrame = CGRect(x: x, y: rowY, width: balanceWidth, height: rowHeight)
         }
-        rowInset = ProfileMusicIslandMetrics.push
+        rowInset = ProfileMusicIslandMetrics.push + serverLineInset
     }
 
     let buttonsTop = statusCenterY + M.buttonsBelowStatus + rowInset
@@ -237,7 +246,7 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
         contentBottom = buttonsTop + M.buttonSize + M.contentBottomSpacing - bandRemoval
     }
 
-    return ProfileHeaderLayout(
+    var result = ProfileHeaderLayout(
         avatarFrame: avatarFrame,
         nameCenterY: nameCenterY,
         nameMaxWidth: nameMaxWidth,
@@ -254,4 +263,7 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
         cardFrame: cardFrame,
         contentBottom: contentBottom
     )
+    result.serverLineCenterY = serverLineCenterY
+    result.serverLineInset = serverLineInset
+    return result
 }

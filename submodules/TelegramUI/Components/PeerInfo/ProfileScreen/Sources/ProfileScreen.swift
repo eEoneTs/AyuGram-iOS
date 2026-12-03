@@ -778,6 +778,27 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         return ayuProfileCoverMedia(peerId: peerId) != nil
     }
 
+    func ayuDesignInfo() -> AyuProfileDesignInfo? {
+        guard let data = self.currentData, data.savedMessagesPeer == nil, let peerId = data.peer?.id, ayuGramProfileExtrasSupported(peerId) else {
+            return nil
+        }
+        let style = ayuProfileStyle(peerId: peerId)
+        let avatarScale = CGFloat(style?.avatar ?? 1.0)
+        let titleScale = CGFloat(style?.title ?? 1.0)
+        let designer = AyuGramProfileDesigner.shared
+        if peerId == self.context.account.peerId, designer.isActive(peerId: ayuGramRawPeerId(peerId)) {
+            return AyuProfileDesignInfo(layout: designer.draft, designing: true, avatarScale: avatarScale, titleScale: titleScale)
+        }
+        return AyuProfileDesignInfo(layout: style?.layout ?? [:], designing: false, avatarScale: avatarScale, titleScale: titleScale)
+    }
+
+    var ayuShowsServerPresence: Bool {
+        guard let data = self.currentData, data.savedMessagesPeer == nil, let peerId = data.peer?.id else {
+            return false
+        }
+        return peerId == self.context.account.peerId
+    }
+
     func ayuOpenOrbitGift(id: String) -> Bool {
         guard id.hasPrefix(ayuProfileFakeGiftPrefix) else {
             return false

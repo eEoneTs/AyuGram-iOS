@@ -31,6 +31,7 @@ jobs:
           TONCENTER_KEY: ${{ secrets.TONCENTER_KEY }}
           XROCKET_TOKEN: ${{ secrets.XROCKET_TOKEN }}
           XROCKET_WEBHOOK_TOKEN: ${{ secrets.XROCKET_WEBHOOK_TOKEN }}
+          SPICY_LYRICS_SECRET_KEY: ${{ secrets.SPICY_LYRICS_SECRET_KEY }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to the repository secrets"
@@ -64,6 +65,11 @@ jobs:
           fi
           if [ -n "$XROCKET_WEBHOOK_TOKEN" ]; then
             printf '%s' "$XROCKET_WEBHOOK_TOKEN" | npx --yes wrangler@4.26.0 secret put XROCKET_WEBHOOK_TOKEN
+          fi
+          if [ -n "$SPICY_LYRICS_SECRET_KEY" ]; then
+            printf '%s' "$SPICY_LYRICS_SECRET_KEY" | npx --yes wrangler@4.26.0 secret put SPICY_LYRICS_SECRET_KEY
+          else
+            echo "::warning::SPICY_LYRICS_SECRET_KEY is not set; synced lyrics fall back to LRCLIB"
           fi
 
       - name: Connect the scam report bot

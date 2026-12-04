@@ -49,10 +49,6 @@ public final class ProfileMotionDriver {
         guard self.limitsFrameRate else {
             return .max
         }
-        let processInfo = ProcessInfo.processInfo
-        if processInfo.isLowPowerModeEnabled || processInfo.thermalState == .serious || processInfo.thermalState == .critical {
-            return .fps(30)
-        }
         return .fps(60)
     }
 

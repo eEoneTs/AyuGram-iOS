@@ -40,6 +40,7 @@ jobs:
           TONCENTER_KEY: ${{ secrets.TONCENTER_KEY }}
           XROCKET_TOKEN: ${{ secrets.XROCKET_TOKEN }}
           XROCKET_WEBHOOK_TOKEN: ${{ secrets.XROCKET_WEBHOOK_TOKEN }}
+          SPICY_LYRICS_SECRET_KEY: ${{ secrets.SPICY_LYRICS_SECRET_KEY }}
         run: |
           set -eu
           if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_KNOWN_HOSTS" ]; then
@@ -62,7 +63,7 @@ jobs:
             echo "STATS_TOKEN=$STATS_TOKEN"
             echo "REPORT_CHAT_ID=1272887902"
             [ -n "$BOT_TOKEN" ] && echo "REPORT_BOT_TOKEN=$BOT_TOKEN" && echo "REPORT_WEBHOOK_SECRET=$HOOK_SECRET"
-            for name in GROQ_API_KEY PRO_API_KEY GEMINI_API_KEY MODERATION_KEY CRYPTOPAY_TOKEN TONCENTER_KEY XROCKET_TOKEN XROCKET_WEBHOOK_TOKEN; do
+            for name in GROQ_API_KEY PRO_API_KEY GEMINI_API_KEY MODERATION_KEY CRYPTOPAY_TOKEN TONCENTER_KEY XROCKET_TOKEN XROCKET_WEBHOOK_TOKEN SPICY_LYRICS_SECRET_KEY; do
               value="$(printenv "$name" || true)"
               [ -n "$value" ] && echo "$name=$value"
             done

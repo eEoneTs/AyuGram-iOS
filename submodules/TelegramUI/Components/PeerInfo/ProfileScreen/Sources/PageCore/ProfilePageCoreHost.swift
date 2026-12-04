@@ -62,11 +62,15 @@ protocol ProfilePageCoreHost: AnyObject {
     func pageCoreUpdateIslandSource(look: ProfileLook, colors: [UIColor], locations: [CGFloat])
     /// The stories' state arrived: whether a relayout may run now (the profile's layout gate absorbs re-entry).
     func pageCoreShouldRelayOutNow() -> Bool
+    func pageCoreSetDesignerPaused(_ paused: Bool)
 }
 
 extension ProfilePageCoreHost {
     func pageCorePhotoNeedsUpdate(animated: Bool) {
         self.pageCoreNeedsUpdate(transition: .immediate)
+    }
+
+    func pageCoreSetDesignerPaused(_ paused: Bool) {
     }
 }
 

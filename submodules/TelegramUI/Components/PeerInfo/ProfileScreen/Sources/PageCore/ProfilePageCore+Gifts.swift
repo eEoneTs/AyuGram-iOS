@@ -18,14 +18,19 @@ final class ProfileGiftsGestureTarget: NSObject {
         guard let view = self.view, let orbits = self.core?.giftOrbits else {
             return
         }
+        let scale = self.core?.ayuOrbitContainerScale(orbits.frontContainer) ?? 1.0
+        let invScale = scale > 0.001 ? 1.0 / scale : 1.0
+        let scaledTranslation = CGSize(width: recognizer.translation.width * invScale, height: recognizer.translation.height * invScale)
+        let scaledVelocity = CGSize(width: recognizer.velocity.width * invScale, height: recognizer.velocity.height * invScale)
         switch recognizer.state {
         case .began:
-            orbits.beginTouch(at: view.convert(recognizer.startPoint, to: orbits.frontContainer))
-            orbits.moveTouch(translation: recognizer.translation)
+            let start = self.core?.ayuOrbitContainerPoint(recognizer.startPoint, from: view, container: orbits.frontContainer) ?? view.convert(recognizer.startPoint, to: orbits.frontContainer)
+            orbits.beginTouch(at: start)
+            orbits.moveTouch(translation: scaledTranslation)
         case .changed:
-            orbits.moveTouch(translation: recognizer.translation)
+            orbits.moveTouch(translation: scaledTranslation)
         case .ended:
-            orbits.endTouch(translation: recognizer.translation, velocity: recognizer.velocity)
+            orbits.endTouch(translation: scaledTranslation, velocity: scaledVelocity)
         case .cancelled, .failed:
             orbits.cancelTouch()
         default:
@@ -46,17 +51,16 @@ extension ProfilePageCore {
             guard let self, let view, let orbits = self.giftOrbits else {
                 return false
             }
-            return orbits.canGrab(at: view.convert(point, to: orbits.frontContainer))
+            return orbits.canGrab(at: self.ayuOrbitContainerPoint(point, from: view, container: orbits.frontContainer))
         }
         giftsRecognizer.isInSpinArea = { [weak self, weak view] point in
             guard let self, let view, let orbits = self.giftOrbits else {
                 return false
             }
-            // A horizontal drag on the music island seeks (slice 8b), it does not spin the rings.
             if let island = self.musicIslandView, !island.isHidden, island.bounds.contains(view.convert(point, to: island)) {
                 return false
             }
-            return orbits.isInSpinArea(view.convert(point, to: orbits.frontContainer))
+            return orbits.isInSpinArea(self.ayuOrbitContainerPoint(point, from: view, container: orbits.frontContainer))
         }
         view.addGestureRecognizer(giftsRecognizer)
         // Declared by the page's pan (it waits for the gifts), as CoreList's contract allows.
@@ -66,7 +70,7 @@ extension ProfilePageCore {
             guard let self, let view, let orbits = self.giftOrbits else {
                 return false
             }
-            let local = view.convert(point, to: orbits.frontContainer)
+            let local = self.ayuOrbitContainerPoint(point, from: view, container: orbits.frontContainer)
             return orbits.isInSpinArea(local) || orbits.canGrab(at: local)
         }
     }

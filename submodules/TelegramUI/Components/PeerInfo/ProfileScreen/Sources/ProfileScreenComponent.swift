@@ -2089,6 +2089,7 @@ final class ProfileScreenComponent: Component {
         private var ayuCoverView: AyuGramProfileMediaView?
         private var ayuSoundButton: UIButton?
         private var ayuSoundMuted = true
+        private var ayuDesignerPaused = false
 
         private func ayuUpdateCover(peerId: EnginePeer.Id?, height: CGFloat, width: CGFloat, isMediaOnly: Bool, topInset: CGFloat) {
             let media = isMediaOnly ? nil : peerId.flatMap { ayuProfileCoverMedia(peerId: $0) }
@@ -2137,7 +2138,7 @@ final class ProfileScreenComponent: Component {
             view.setMedia(url: media.url, isVideo: media.isVideo)
             view.isMuted = self.ayuSoundMuted
             view.brightness = ayuProfileCoverBrightness(peerId: peerId)
-            view.isActive = !self.isPhotoExpanded
+            view.isActive = !self.isPhotoExpanded && !self.ayuDesignerPaused
             view.alpha = self.isPhotoExpanded ? 0.0 : 1.0
 
             let soundAvailable = media.isVideo && view.hasAudio && !self.isPhotoExpanded
@@ -2276,6 +2277,14 @@ final class ProfileScreenComponent: Component {
 
         func pageCoreShouldRelayOutNow() -> Bool {
             return self.layoutGate.shouldRelayOutNow()
+        }
+
+        func pageCoreSetDesignerPaused(_ paused: Bool) {
+            if self.ayuDesignerPaused == paused {
+                return
+            }
+            self.ayuDesignerPaused = paused
+            self.ayuCoverView?.isActive = !self.isPhotoExpanded && !paused
         }
 
         func musicStatusChanged() {

@@ -5,9 +5,9 @@ import CoreGraphics
 public enum ProfileMusicIslandMetrics {
     public static let height: CGFloat = 24.0
     /// Its top below the status's centre.
-    public static let belowStatus: CGFloat = 27.0
+    public static let belowStatus: CGFloat = 18.0
     /// How far it pushes the buttons and the cards down.
-    public static let push: CGFloat = 40.0
+    public static let push: CGFloat = 32.0
     /// Side insets (the design's 24 looked empty, `Music.swift:521-523`).
     public static let inset: CGFloat = 14.0
     /// The bars' frame and the gap after it.

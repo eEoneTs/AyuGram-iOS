@@ -30,6 +30,7 @@ private final class AyuProfileDesignerPanel: UIView {
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var observer: NSObjectProtocol?
     private var finished = false
+    private var lastRefreshState: (selected: String?, hidden: Bool, alpha: Float, hasDraft: Bool)?
 
     var cancel: (() -> Void)?
     var save: (() -> Void)?
@@ -134,16 +135,24 @@ private final class AyuProfileDesignerPanel: UIView {
 
     private func refresh() {
         let designer = AyuGramProfileDesigner.shared
-        if let selected = designer.selected {
-            let item = designer.item(selected)
+        let selected = designer.selected
+        let item = selected.map { designer.item($0) }
+        let hidden = item?.hidden ?? false
+        let alpha = Float(item?.alpha ?? 1.0)
+        let hasDraft = !designer.draft.isEmpty
+        if let last = self.lastRefreshState, last.selected == selected && last.hidden == hidden && abs(last.alpha - alpha) < 0.001 && last.hasDraft == hasDraft {
+            return
+        }
+        self.lastRefreshState = (selected, hidden, alpha, hasDraft)
+        if let selected {
             self.titleLabel.text = ayuDesignerElementTitle(selected, locale: self.locale)
             self.hideButton.isEnabled = true
             self.resetButton.isEnabled = true
-            self.opacitySlider.isEnabled = !item.hidden
+            self.opacitySlider.isEnabled = !hidden
             if !self.opacitySlider.isTracking {
-                self.opacitySlider.value = Float(item.alpha)
+                self.opacitySlider.value = alpha
             }
-            self.hideButton.setImage(UIImage(systemName: item.hidden ? "eye" : "eye.slash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .semibold)), for: .normal)
+            self.hideButton.setImage(UIImage(systemName: hidden ? "eye" : "eye.slash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .semibold)), for: .normal)
         } else {
             self.titleLabel.text = i18n("Ayu.Designer.Hint", self.locale)
             self.hideButton.isEnabled = false
@@ -151,7 +160,7 @@ private final class AyuProfileDesignerPanel: UIView {
             self.opacitySlider.isEnabled = false
             self.opacitySlider.value = 1.0
         }
-        self.resetAllButton.isEnabled = !designer.draft.isEmpty
+        self.resetAllButton.isEnabled = hasDraft
     }
 
     override func layoutSubviews() {

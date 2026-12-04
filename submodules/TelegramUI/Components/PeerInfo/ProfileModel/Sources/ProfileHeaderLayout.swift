@@ -76,24 +76,24 @@ public struct ProfileHeaderLayout: Equatable {
 /// The prototype's numbers (F §2.0-2.6), as offsets from the bar's button row centre (86 on 402 × 874).
 public enum ProfileHeaderMetrics {
     /// Avatar circle diameter (ProfileMorph.swift:39).
-    public static let avatarSize: CGFloat = 120.0
+    public static let avatarSize: CGFloat = 100.0
     /// Avatar centre: 136 on 402 × 874 (ProfileMorph.swift:40).
-    public static let avatarCenterOffset: CGFloat = 50.0
+    public static let avatarCenterOffset: CGFloat = 42.0
     /// Name, first line centre: 221 (ProfileMorph.swift:41).
-    public static let nameCenterOffset: CGFloat = 135.0
+    public static let nameCenterOffset: CGFloat = 115.0
     /// The name's line height; a second line pushes everything below it down by this (Name.swift:52-56, ProfileMorph.swift:964-967).
-    public static let nameLineHeight: CGFloat = 34.0
+    public static let nameLineHeight: CGFloat = 32.0
     /// The name's maximum width is the band less this: 354 at 402 (Name.swift:52-56).
     public static let nameHorizontalInset: CGFloat = 48.0
     /// "last seen" centre: 251 (ProfileMorph.swift:42).
-    public static let statusCenterOffset: CGFloat = 165.0
+    public static let statusCenterOffset: CGFloat = 143.0
     /// Level badge side and its gap to the status (Level.swift, ProfileMorph.swift:1089-1090).
     public static let levelSize: CGFloat = 24.0
     public static let levelGap: CGFloat = 4.0
     /// The status shifts right by half the badge and its gap, so the pair is centred: (24 + 4) / 2.
     public static let levelShift: CGFloat = (levelSize + levelGap) / 2.0
     /// Buttons' top below the status centre: 278 (Actions.swift:43).
-    public static let buttonsBelowStatus: CGFloat = 27.0
+    public static let buttonsBelowStatus: CGFloat = 20.0
     /// Glass circle diameter (Actions.swift:5-7).
     public static let buttonSize: CGFloat = 54.0
     /// Gap between circles for 3 / 4 / 5 buttons: side margins 78 / 48 / 24 at 402 (Actions.swift:32-41).
@@ -172,8 +172,8 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
     var serverLineCenterY: CGFloat?
     var serverLineInset: CGFloat = 0.0
     if input.serverLineHeight > 0.0 {
-        serverLineCenterY = statusCenterY + 9.0 + input.serverLineHeight / 2.0
-        serverLineInset = input.serverLineHeight + 6.0
+        serverLineCenterY = statusCenterY + 8.0 + input.serverLineHeight / 2.0
+        serverLineInset = input.serverLineHeight + 4.0
     }
     var rowInset: CGFloat = serverLineInset
     let hasIsland = input.musicIslandWidth > 0.0

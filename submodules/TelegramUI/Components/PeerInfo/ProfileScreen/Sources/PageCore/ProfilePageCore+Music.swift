@@ -249,7 +249,8 @@ extension ProfilePageCore {
         }
         let tint = gradient.map { UIColor($0.color(atY: frame.midY)).withAlphaComponent(0.55) }
         view.update(content: balance.content, style: ProfileHeaderPillView.balanceStyle, background: .glass(tint: tint, isDark: isDark), accessibilityLabel: balance.accessibilityLabel, transition: pillTransition)
-        pillTransition.setFrame(view: view, frame: frame)
+        pillTransition.setBounds(view: view, bounds: CGRect(origin: CGPoint(), size: frame.size))
+        pillTransition.setPosition(view: view, position: CGPoint(x: frame.midX, y: frame.midY))
     }
 
     /// The music island (slice 8b, F §2.7): its glass tinted by the header's colour at its height on a coloured
@@ -342,16 +343,17 @@ extension ProfilePageCore {
         } else {
             fill = theme.list.itemAccentColor.withAlphaComponent(theme.overallDarkAppearance ? 0.4 : 0.22)
         }
-        islandTransition.setFrame(view: island, frame: frame)
+        islandTransition.setBounds(view: island, bounds: CGRect(origin: CGPoint(), size: frame.size))
+        islandTransition.setPosition(view: island, position: CGPoint(x: frame.midX, y: frame.midY))
         island.update(size: frame.size, content: content, style: ProfileMusicIslandView.Style(ink: ink, tint: tint, isDark: theme.overallDarkAppearance, fill: fill), session: handler.session, status: handler.status, transition: islandTransition)
     }
 
     func setGiftOrbitsVisible(_ visible: Bool) {
         self.giftOrbitsVisible = visible
-        self.giftOrbits?.isPageVisible = visible
-        // Off screen the player's frames are not asked for.
-        self.musicPulse?.setActive(visible)
-        if visible {
+        let effectiveVisible = visible && !self.ayuDesigner.effectsPaused
+        self.giftOrbits?.isPageVisible = effectiveVisible
+        self.musicPulse?.setActive(effectiveVisible)
+        if effectiveVisible {
             self.wakeMusicTicker()
         }
     }

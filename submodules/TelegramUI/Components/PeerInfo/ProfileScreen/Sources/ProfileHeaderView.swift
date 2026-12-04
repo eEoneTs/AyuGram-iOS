@@ -349,17 +349,36 @@ final class ProfileHeaderView: UIView {
     /// The header lies over the page's buttons and cards: only its controls take touches (a pan that starts on the name
     /// still scrolls the page).
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // A topic's pill takes its whole area, beyond the status's frame (its arrow and edges; review I3).
-        if self.isUserInteractionEnabled, !self.isHidden, self.alpha > 0.01, self.statusContainer.superview === self, let statusPill = self.statusPill, !statusPill.isHidden, statusPill.alpha > 0.01, statusPill.point(inside: self.convert(point, to: statusPill), with: event) {
+        guard self.isUserInteractionEnabled, !self.isHidden, self.alpha > 0.01 else {
+            return nil
+        }
+        if self.statusContainer.superview === self, let statusPill = self.statusPill, !statusPill.isHidden, statusPill.alpha > 0.01, statusPill.point(inside: self.convert(point, to: statusPill), with: event) {
             return statusPill
         }
-        guard let result = super.hitTest(point, with: event) else {
+        let result: UIView?
+        if let direct = super.hitTest(point, with: event) {
+            result = direct
+        } else if !self.ayuDesignPoses.isEmpty {
+            var found: UIView?
+            for subview in self.subviews.reversed() {
+                if !subview.isUserInteractionEnabled || subview.isHidden || subview.alpha <= 0.01 {
+                    continue
+                }
+                if let hit = subview.hitTest(self.convert(point, to: subview), with: event) {
+                    found = hit
+                    break
+                }
+            }
+            result = found
+        } else {
+            result = nil
+        }
+        guard let result else {
             return nil
         }
         if (result === self.avatarContainer || result === self.avatar.view || (self.topicIcon?.view.map { result.isDescendant(of: $0) } ?? false)) && self.avatarTakesTaps && self.onAvatarTap != nil {
             return self.avatarContainer
         }
-        // Settings' status line takes its long press while it shows (it fades as the name becomes the bar's title).
         if self.statusLongPress != nil, (result === self.statusContainer || result.isDescendant(of: self.statusContainer)), self.statusLabel.alpha > 0.01 {
             return self.statusContainer
         }
@@ -1034,8 +1053,8 @@ final class ProfileHeaderView: UIView {
             writer.hidden(self.suctionView, suctionAlpha <= 0.0 || self.isTopic || self.hidesTitleForSearch)
             writer.frame(self.suctionView, area.offsetBy(dx: 0.0, dy: childScroll))
             writer.alpha(self.suctionView, suctionAlpha)
-            let suctionCenter = self.suctionCircle.map { CGPoint(x: $0.midX, y: $0.midY) } ?? collapse.avatarCenter
-            let suctionRadius = self.suctionCircle.map { $0.width / 2.0 } ?? radius
+            let suctionCenter = self.suctionCircle.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: collapse.avatarCenter.x + avatarDesign.offset.x, y: collapse.avatarCenter.y + avatarDesign.offset.y)
+            let suctionRadius = self.suctionCircle.map { $0.width / 2.0 } ?? (radius * avatarDesign.scale)
             let localIsland = island.offsetBy(dx: -area.minX, dy: -area.minY)
             let paths = profileSuctionPaths(
                 size: area.size,
@@ -1065,6 +1084,7 @@ final class ProfileHeaderView: UIView {
         let nameRestCenter = CGPoint(x: nameRest.midX, y: nameRest.midY)
         let titleDesign = self.ayuDesignPoses["title"] ?? .identity
         var nameScale = titles.nameScale * titleDesign.scale
+        var titleLineScale = titles.titleLineScale
         if let geometry = self.restGeometry, nameRest.width > 0.0, titles.titleFraction > 0.0 {
             let room: CGFloat
             if let insets = geometry.titleRoomInsets {
@@ -1073,23 +1093,27 @@ final class ProfileHeaderView: UIView {
                 room = geometry.titleRoomWidth
             }
             let fontRatio = ProfileCollapseMetrics.titleNameFontSize / ProfileCollapseMetrics.nameFontSize
-            let dockedLimit = max(room, 1.0) / nameRest.width
+            let marksWidth = 2.0 * abs(rest.bandMidX - nameRestCenter.x)
+            let dockedLimit = max(room, 1.0) / max(1.0, nameRest.width + marksWidth)
             let dockedScale = min(fontRatio, dockedLimit)
             let maxScale = ProfileCurve.mix(max(nameScale, dockedScale), dockedScale, titles.titleFraction)
             nameScale = min(nameScale, maxScale)
+            if self.titleLineLabel.bounds.width > 0.0 {
+                let lineLimit = max(room, 1.0) / self.titleLineLabel.bounds.width
+                let maxLineScale = ProfileCurve.mix(max(titleLineScale, min(1.0, lineLimit)), min(1.0, lineLimit), titles.titleFraction)
+                titleLineScale = min(titleLineScale, maxLineScale)
+            }
         }
         let nameCenter = CGPoint(x: titles.nameCenter.x + titleDesign.offset.x, y: titles.nameCenter.y + titleDesign.offset.y)
         let nameSize = CGSize(width: nameRest.width * nameScale, height: nameRest.height * nameScale)
         writer.bounds(self.nameContainer, CGRect(origin: CGPoint(), size: nameSize))
-        // The expanded photo moves the titles down with the content (`ProfilePhotoPose.contentShift`).
         writer.center(self.nameContainer, CGPoint(x: nameCenter.x, y: nameCenter.y + childScroll))
         writer.alpha(self.nameContainer, searchAlpha * titleDesign.alpha)
         writer.center(self.nameContent, CGPoint(x: nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.nameContent, CGAffineTransform(scaleX: nameScale, y: nameScale))
         writer.alpha(self.nameContent, titles.nameBlockAlpha)
-        // The one-line title sits at the docked title's centre: the band's, slid into the room between the keys.
         writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
-        writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titles.titleLineScale, y: titles.titleLineScale))
+        writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titleLineScale, y: titleLineScale))
         writer.alpha(self.titleLineLabel, titles.titleLineAlpha)
         for view in [self.verificationMark.view, self.statusMark.view, self.badge.view] {
             guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
@@ -1172,6 +1196,72 @@ final class ProfileHeaderView: UIView {
             writer.center(self.ayuServerLabel, CGPoint(x: center.x + serverDesign.offset.x, y: center.y + childScroll + serverDesign.offset.y))
             writer.transform(self.ayuServerLabel, CGAffineTransform(scaleX: titles.statusScale * serverDesign.scale, y: titles.statusScale * serverDesign.scale))
             writer.alpha(self.ayuServerLabel, titles.pillsAlpha * searchAlpha * serverDesign.alpha)
+        }
+    }
+
+    func ayuApplyDesignPosesOnly() {
+        let rest = self.rest
+        let searchAlpha: CGFloat = self.hidesTitleForSearch ? 0.0 : 1.0
+
+        let avatarDesign = self.ayuDesignPoses["avatar"] ?? .identity
+        self.avatarContainer.center = CGPoint(x: rest.avatarFrame.midX, y: rest.avatarFrame.midY)
+        self.avatarContainer.transform = avatarDesign.transform
+        self.avatarContainer.alpha = avatarDesign.alpha
+
+        let nameRest = rest.nameFrame
+        let nameRestCenter = CGPoint(x: nameRest.midX, y: nameRest.midY)
+        let titleDesign = self.ayuDesignPoses["title"] ?? .identity
+        let nameScale = titleDesign.scale
+        let nameCenter = CGPoint(x: nameRestCenter.x + titleDesign.offset.x, y: nameRestCenter.y + titleDesign.offset.y)
+        let nameSize = CGSize(width: nameRest.width * nameScale, height: nameRest.height * nameScale)
+        self.nameContainer.bounds = CGRect(origin: CGPoint(), size: nameSize)
+        self.nameContainer.center = nameCenter
+        self.nameContainer.alpha = searchAlpha * titleDesign.alpha
+        self.nameContent.center = CGPoint(x: nameSize.width / 2.0, y: nameSize.height / 2.0)
+        self.nameContent.transform = CGAffineTransform(scaleX: nameScale, y: nameScale)
+        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view] {
+            guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
+                continue
+            }
+            let center = profileFollowerCenter(rest: markRest, anchorRest: nameRestCenter, anchor: nameCenter, scale: nameScale)
+            view.center = center
+            view.transform = CGAffineTransform(scaleX: nameScale, y: nameScale)
+            view.alpha = searchAlpha * titleDesign.alpha
+        }
+
+        let statusRest = rest.statusFrame
+        let statusRestCenter = CGPoint(x: statusRest.midX, y: statusRest.midY)
+        let statusDesign = self.ayuDesignPoses["status"] ?? .identity
+        let statusScale = statusDesign.scale
+        let statusCenter = CGPoint(x: statusRestCenter.x + statusDesign.offset.x, y: statusRestCenter.y + statusDesign.offset.y)
+        let statusSize = CGSize(width: statusRest.width * statusScale, height: statusRest.height * statusScale)
+        self.statusContainer.bounds = CGRect(origin: CGPoint(), size: statusSize)
+        let topicShift: CGFloat = self.statusPill != nil ? -6.0 : 0.0
+        self.statusContainer.center = CGPoint(x: statusCenter.x + topicShift, y: statusCenter.y)
+        self.statusContainer.alpha = searchAlpha * statusDesign.alpha
+        self.statusLabel.center = CGPoint(x: statusSize.width / 2.0, y: statusSize.height / 2.0)
+        self.statusLabel.transform = CGAffineTransform(scaleX: statusScale, y: statusScale)
+        if let levelView = self.level.view, let levelRest = rest.levelCenter {
+            let center = profileFollowerCenter(rest: levelRest, anchorRest: statusRestCenter, anchor: statusCenter, scale: statusScale)
+            levelView.center = center
+            let levelScale = rest.levelBaseScale * statusScale
+            levelView.transform = CGAffineTransform(scaleX: levelScale, y: levelScale)
+            levelView.alpha = searchAlpha * statusDesign.alpha
+        }
+        for view in self.pillViews {
+            guard let pillRest = rest.pillCenters[ObjectIdentifier(view)] else {
+                continue
+            }
+            let center = profileFollowerCenter(rest: pillRest, anchorRest: statusRestCenter, anchor: statusCenter, scale: statusScale)
+            view.center = center
+            view.transform = CGAffineTransform(scaleX: statusScale, y: statusScale)
+            view.alpha = searchAlpha * statusDesign.alpha
+        }
+        if let serverRest = rest.serverCenter, !self.ayuServerLabel.isHidden {
+            let serverDesign = self.ayuDesignPoses["server"] ?? .identity
+            self.ayuServerLabel.center = CGPoint(x: serverRest.x + serverDesign.offset.x, y: serverRest.y + serverDesign.offset.y)
+            self.ayuServerLabel.transform = CGAffineTransform(scaleX: serverDesign.scale, y: serverDesign.scale)
+            self.ayuServerLabel.alpha = searchAlpha * serverDesign.alpha
         }
     }
 

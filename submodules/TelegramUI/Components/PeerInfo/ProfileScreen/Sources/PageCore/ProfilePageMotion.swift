@@ -115,7 +115,7 @@ final class ProfilePageMotion {
                 // The page moved at once under a baked photo motion: the offset held at its new value.
                 self.bake(heldFlight: nil)
             } else if afterLayout {
-                // A layout changed the pass's functions: the running timeline recorded again.
+                self.pass(state, ProfileMotionWriter(.apply), true)
                 self.headerBake.rebake()
             }
         }

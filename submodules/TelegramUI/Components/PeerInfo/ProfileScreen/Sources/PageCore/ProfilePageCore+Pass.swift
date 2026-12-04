@@ -203,7 +203,7 @@ extension ProfilePageCore {
                 return
             }
             orbits = ProfileGiftOrbitsView(context: context, motion: self.motion)
-            orbits.isPageVisible = self.giftOrbitsVisible
+            orbits.isPageVisible = self.giftOrbitsVisible && !self.ayuDesigner.effectsPaused
             orbits.onTap = { [weak self] slug in
                 if self?.controller?.ayuOpenOrbitGift(id: slug) == true {
                     return
@@ -230,17 +230,29 @@ extension ProfilePageCore {
         writer.frame(orbits.backContainer, containerFrame)
         writer.frame(orbits.frontContainer, containerFrame)
         let restAvatar = input.header.avatarFrame
+        let avatarDesign = self.headerView.ayuDesignPoses["avatar"] ?? .identity
+        let ayuFactor = self.ayuDesignFactor(scroll: input.scroll, expand: expand)
+        let bubblesDesign = self.ayuDesignPose("bubbles", factor: ayuFactor)
+        let effectiveAvatarRadius = collapse.avatarRadius * avatarDesign.scale
+        let effectiveAvatarCenter = CGPoint(x: collapse.avatarCenter.x + avatarDesign.offset.x, y: collapse.avatarCenter.y + avatarDesign.offset.y)
+        let bubblesMoved = bubblesDesign.offset != CGPoint() || abs(bubblesDesign.scale - 1.0) > 0.001
+        let avatarCircle: CGRect?
+        if expand < 0.02 && avatarDesign.alpha > 0.01 && effectiveAvatarRadius >= 1.0 && !bubblesMoved {
+            avatarCircle = CGRect(x: effectiveAvatarCenter.x - effectiveAvatarRadius, y: effectiveAvatarCenter.y - effectiveAvatarRadius, width: effectiveAvatarRadius * 2.0, height: effectiveAvatarRadius * 2.0)
+        } else {
+            avatarCircle = nil
+        }
         let inputs = ProfileGiftOrbitsView.Inputs(
-            center: CGPoint(x: restAvatar.midX, y: restAvatar.midY),
-            avatarRadius: restAvatar.width * 0.5,
-            suckCenter: collapse.avatarCenter,
+            center: CGPoint(x: restAvatar.midX + avatarDesign.offset.x, y: restAvatar.midY + avatarDesign.offset.y),
+            avatarRadius: restAvatar.width * 0.5 * avatarDesign.scale,
+            suckCenter: effectiveAvatarCenter,
             bounds: CGRect(x: input.bandMinX, y: 0.0, width: input.bandWidth, height: self.pageScroller.bounds.height),
             stretch: max(0.0, -pageScroll),
             expand: expand,
             isHidden: self.isEditing || isSearching || self.isSelecting,
             suction: collapse.suction,
             scroll: input.scroll,
-            avatarCircle: expand < 0.02 ? CGRect(x: collapse.avatarCenter.x - collapse.avatarRadius, y: collapse.avatarCenter.y - collapse.avatarRadius, width: collapse.avatarRadius * 2.0, height: collapse.avatarRadius * 2.0) : nil,
+            avatarCircle: avatarCircle,
             // The action buttons' glass (the bar's keys are the navigation bar's: no glints there yet).
             // From the layout at the state, not through the content host's model (parked at a baked motion's
             // destination): the page's content at `(origin.x, origin.y + shift − offset)` on screen, where the

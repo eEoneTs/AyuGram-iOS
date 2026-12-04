@@ -28,6 +28,8 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
     weak var gestureView: UIView?
     var outline: CAShapeLayer?
     var savedScrollEnabled: Bool?
+    var effectsPaused = false
+    var fastPassScheduled = false
     var observer: NSObjectProtocol?
     var opacity: [ObjectIdentifier: (base: Float, applied: Float)] = [:]
     var serverText: String?
@@ -70,6 +72,10 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
                 designer.selected = hit
             }
         }
+        if recognizer.state == .ended || recognizer.state == .cancelled {
+            self.core?.pageMotion.inputsChanged()
+            return
+        }
         guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
             return
         }
@@ -88,6 +94,10 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
         let designer = AyuGramProfileDesigner.shared
         if recognizer.state == .began, designer.selected == nil {
             designer.selected = self.hit(recognizer.location(in: view))
+        }
+        if recognizer.state == .ended || recognizer.state == .cancelled {
+            self.core?.pageMotion.inputsChanged()
+            return
         }
         guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
             return
@@ -119,14 +129,19 @@ extension ProfilePageCore {
                 }
                 let previous = self.ayuDesigner.info
                 self.ayuRefreshDesignInfo()
-                if previous != nil || self.ayuDesigner.info != nil {
+                let current = self.ayuDesigner.info
+                if previous?.designing == true && current?.designing == true {
+                    self.ayuScheduleDesignerFastPass()
+                } else if previous != nil || current != nil {
                     self.pageMotion.inputsChanged()
                 }
             })
         }
         let info = self.controller?.ayuDesignInfo()
         designer.info = (info?.isEmpty ?? true) ? nil : info
-        if designer.info?.designing != true {
+        let isDesigning = designer.info?.designing == true
+        self.ayuUpdateDesignerEffectsPaused(isDesigning)
+        if !isDesigning {
             self.ayuRemoveDesignerGestures()
         }
     }
@@ -209,6 +224,84 @@ extension ProfilePageCore {
         self.ayuDesignSetAlpha(view.layer, pose.alpha)
     }
 
+    private func ayuDesignApplyView(_ view: UIView, pose: ProfileHeaderView.AyuDesignPose) {
+        if !CATransform3DIsIdentity(view.layer.sublayerTransform) {
+            view.layer.sublayerTransform = CATransform3DIdentity
+        }
+        let transform = pose.transform
+        if view.transform != transform {
+            view.transform = transform
+        }
+        self.ayuDesignSetAlpha(view.layer, pose.alpha)
+    }
+
+    func ayuOrbitContainerScale(_ container: UIView) -> CGFloat {
+        let t = container.layer.sublayerTransform
+        if CATransform3DIsIdentity(t) {
+            return 1.0
+        }
+        return max(0.001, hypot(t.m11, t.m12))
+    }
+
+    func ayuOrbitContainerPoint(_ point: CGPoint, from view: UIView, container: UIView) -> CGPoint {
+        let local = view.convert(point, to: container)
+        let t = container.layer.sublayerTransform
+        if CATransform3DIsIdentity(t) {
+            return local
+        }
+        let affine = CATransform3DGetAffineTransform(t)
+        let inverted = affine.inverted()
+        let mid = CGPoint(x: container.bounds.midX, y: container.bounds.midY)
+        let shifted = CGPoint(x: local.x - mid.x, y: local.y - mid.y).applying(inverted)
+        return CGPoint(x: shifted.x + mid.x, y: shifted.y + mid.y)
+    }
+
+    private func ayuUpdateDesignerEffectsPaused(_ paused: Bool) {
+        let designer = self.ayuDesigner
+        if designer.effectsPaused == paused {
+            return
+        }
+        designer.effectsPaused = paused
+        if paused {
+            self.giftOrbits?.isPageVisible = false
+            self.musicPulse?.setActive(false)
+            self.host?.pageCoreSetDesignerPaused(true)
+            designer.serverPresenceTimer?.invalidate()
+            designer.serverPresenceTimer = nil
+        } else {
+            self.giftOrbits?.isPageVisible = self.giftOrbitsVisible
+            self.musicPulse?.setActive(self.giftOrbitsVisible)
+            if self.giftOrbitsVisible {
+                self.wakeMusicTicker()
+            }
+            self.host?.pageCoreSetDesignerPaused(false)
+            self.ayuUpdateServerPresence()
+        }
+    }
+
+    private func ayuScheduleDesignerFastPass() {
+        let designer = self.ayuDesigner
+        if designer.fastPassScheduled {
+            return
+        }
+        designer.fastPassScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.ayuDesigner.fastPassScheduled = false
+            guard self.ayuDesigner.info?.designing == true else {
+                return
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.headerView.ayuDesignPoses = self.ayuHeaderDesignPoses(factor: 1.0)
+            self.headerView.ayuApplyDesignPosesOnly()
+            self.ayuApplyPageDesign(factor: 1.0)
+            CATransaction.commit()
+        }
+    }
+
     private func ayuDesignRect(_ rect: CGRect, pose: ProfileHeaderView.AyuDesignPose) -> CGRect {
         let size = CGSize(width: rect.width * pose.scale, height: rect.height * pose.scale)
         return CGRect(x: rect.midX + pose.offset.x - size.width / 2.0, y: rect.midY + pose.offset.y - size.height / 2.0, width: size.width, height: size.height)
@@ -217,7 +310,15 @@ extension ProfilePageCore {
     func ayuApplyPageDesign(factor: CGFloat) {
         let hasInfo = self.ayuDesigner.info != nil
         if !hasInfo && self.ayuDesigner.opacity.isEmpty && self.ayuDesigner.frames.isEmpty {
-            for view in [self.balancePillView as UIView?, self.musicIslandView as UIView?, self.giftOrbits?.backContainer, self.giftOrbits?.frontContainer].compactMap({ $0 }) {
+            for view in [self.balancePillView as UIView?, self.musicIslandView as UIView?].compactMap({ $0 }) {
+                if !CATransform3DIsIdentity(view.layer.sublayerTransform) {
+                    view.layer.sublayerTransform = CATransform3DIdentity
+                }
+                if view.transform != .identity {
+                    view.transform = .identity
+                }
+            }
+            for view in [self.giftOrbits?.backContainer, self.giftOrbits?.frontContainer].compactMap({ $0 }) {
                 if !CATransform3DIsIdentity(view.layer.sublayerTransform) {
                     view.layer.sublayerTransform = CATransform3DIdentity
                 }
@@ -228,10 +329,10 @@ extension ProfilePageCore {
         let musicPose = self.ayuDesignPose("music", factor: factor)
         let bubblesPose = self.ayuDesignPose("bubbles", factor: factor)
         if let view = self.balancePillView {
-            self.ayuDesignApply(view, pose: balancePose)
+            self.ayuDesignApplyView(view, pose: balancePose)
         }
         if let view = self.musicIslandView {
-            self.ayuDesignApply(view, pose: musicPose)
+            self.ayuDesignApplyView(view, pose: musicPose)
         }
         var avatarPivot: CGPoint?
         if let orbits = self.giftOrbits {
@@ -255,10 +356,10 @@ extension ProfilePageCore {
             }
         }
         if let view = self.balancePillView, view.superview != nil, !view.isHidden {
-            frames["balance"] = self.ayuDesignRect(view.convert(view.bounds, to: gestureView), pose: balancePose)
+            frames["balance"] = view.convert(view.bounds, to: gestureView)
         }
         if let view = self.musicIslandView, view.superview != nil, !view.isHidden {
-            frames["music"] = self.ayuDesignRect(view.convert(view.bounds, to: gestureView), pose: musicPose)
+            frames["music"] = view.convert(view.bounds, to: gestureView)
         }
         if let orbits = self.giftOrbits, let pivot = avatarPivot, orbits.frontContainer.superview != nil {
             let center = orbits.frontContainer.convert(pivot, to: gestureView)
@@ -349,6 +450,10 @@ extension ProfilePageCore {
             designer.serverPresenceTimer?.invalidate()
             designer.serverPresenceTimer = nil
             designer.serverText = nil
+            return
+        }
+        if designer.effectsPaused {
+            designer.serverText = self.ayuServerPresenceText()
             return
         }
         if designer.serverPresenceTimer == nil {

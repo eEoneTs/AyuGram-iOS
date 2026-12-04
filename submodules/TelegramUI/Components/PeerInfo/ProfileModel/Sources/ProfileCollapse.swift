@@ -32,7 +32,7 @@ public enum ProfileCollapseMetrics {
     /// prototype's 8 pt hold: a scroll that moved the page with the avatar standing still read as travel before the
     /// collapse).
     public static let suctionStart: CGFloat = 0.0
-    public static let suctionEnd: CGFloat = 135.0
+    public static let suctionEnd: CGFloat = 125.0
     /// The circle's radius falls as (1 − p)^0.85.
     public static let radiusExponent: CGFloat = 0.85
     /// The suction's layer fades in over these scrolls (it lies over the gifts from there).
@@ -228,8 +228,19 @@ public func profileCollapse(_ input: ProfileCollapseInput) -> ProfileCollapse {
     // A one-line name keeps its rest layout and only scales (the prototype's: no two-layout crossfade on a slow scroll),
     // an overflowing one too, while its window at the title's size fits the bar's room. Two lines, or a room too narrow,
     // crossfade into the one-line title.
-    let scaledWindow = min(input.nameWidth, header.nameMaxWidth) * fontRatio
-    let usesTitleLine = input.nameLineCount > 1 || scaledWindow > input.titleRoomWidth
+    let roomMinX: CGFloat
+    let roomMaxX: CGFloat
+    if let insets = input.titleRoomInsets {
+        roomMinX = input.bandMinX + insets.left
+        roomMaxX = input.bandMinX + input.bandWidth - insets.right
+    } else {
+        roomMinX = bandMidX - input.titleRoomWidth / 2.0
+        roomMaxX = bandMidX + input.titleRoomWidth / 2.0
+    }
+    let roomWidth = max(0.0, roomMaxX - roomMinX)
+    let dockedMarksWidth = 2.0 * abs(bandMidX - nameRest.x) * fontRatio
+    let scaledWindow = min(input.nameWidth, header.nameMaxWidth) * fontRatio + dockedMarksWidth
+    let usesTitleLine = input.nameLineCount > 1 || scaledWindow > roomWidth
     let nameScale: CGFloat
     if usesTitleLine || input.nameWidth <= 0.0 {
         nameScale = C.mix(fontRatio, 1.0, t)
@@ -247,21 +258,7 @@ public func profileCollapse(_ input: ProfileCollapseInput) -> ProfileCollapse {
         titleLineScale = nameScale / fontRatio
     }
 
-    // The docked title keeps to the room between the bar's keys: centred on the band while it fits there, else slid
-    // into the room (a navigation bar's title), and a status line wider than the whole room shrinks to it.
-    let roomMinX: CGFloat
-    let roomMaxX: CGFloat
-    if let insets = input.titleRoomInsets {
-        roomMinX = input.bandMinX + insets.left
-        roomMaxX = input.bandMinX + input.bandWidth - insets.right
-    } else {
-        roomMinX = bandMidX - input.titleRoomWidth / 2.0
-        roomMaxX = bandMidX + input.titleRoomWidth / 2.0
-    }
-    let roomWidth = max(0.0, roomMaxX - roomMinX)
-    // The name block's marks sit beside the text; at rest they shift its centre off the band's by half their width.
-    let dockedMarksWidth = 2.0 * abs(bandMidX - nameRest.x) * fontRatio
-    let dockedNameWidth = usesTitleLine ? min(input.titleNameWidth, input.titleMaxWidth) : input.titleNameWidth + dockedMarksWidth
+    let dockedNameWidth = usesTitleLine ? min(input.titleNameWidth, min(input.titleMaxWidth, roomWidth)) : input.titleNameWidth + dockedMarksWidth
     let dockedStatusWidth = min(input.titleStatusWidth, roomWidth)
     let dockedHalf = max(dockedNameWidth, dockedStatusWidth) / 2.0
     let dockedCenterX = roomWidth >= dockedHalf * 2.0 ? min(max(bandMidX, roomMinX + dockedHalf), roomMaxX - dockedHalf) : (roomMinX + roomMaxX) / 2.0
@@ -285,7 +282,7 @@ public func profileCollapse(_ input: ProfileCollapseInput) -> ProfileCollapse {
 
     // The content's top (the buttons') reaches the collapsed header's bottom.
     // The Balance pill's row (shared with the music island) pushes the content down 40.
-    let pillInset = (header.balancePillFrame != nil ? ProfileMusicIslandMetrics.push : 0.0) + header.serverLineInset
+    let pillInset = ((header.balancePillFrame != nil || header.musicIslandFrame != nil) ? ProfileMusicIslandMetrics.push : 0.0) + header.serverLineInset
     let contentTop = header.statusCenterY + ProfileHeaderMetrics.buttonsBelowStatus + pillInset
     let collapsedScroll = max(collapse, contentTop - (rowCenterY + M.headerBottomOffset))
     let hiddenScroll = header.buttonFrames.isEmpty ? collapsedScroll : max(collapsedScroll, contentTop + ProfileHeaderMetrics.cardBelowButtonsTop - (rowCenterY + M.headerBottomOffset))

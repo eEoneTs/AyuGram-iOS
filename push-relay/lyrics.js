@@ -111,12 +111,17 @@ export async function handleLyrics(request, env, url, ctx) {
     return answer(503, { error: 'not_configured' }, 0);
   }
   const cacheKey = new Request(lyricsCacheKey(url));
-  const cache = globalThis.caches && globalThis.caches.default;
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) {
-      return hit;
+  let cache = null;
+  try {
+    cache = globalThis.caches && globalThis.caches.default ? globalThis.caches.default : null;
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        return hit;
+      }
     }
+  } catch (error) {
+    cache = null;
   }
   let response;
   try {
@@ -125,12 +130,15 @@ export async function handleLyrics(request, env, url, ctx) {
     return answer(503, { error: 'unavailable' }, 0);
   }
   if (cache && (response.status === 200 || response.status === 404)) {
-    const stored = response.clone();
-    const put = cache.put(cacheKey, stored);
-    if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(put);
-    } else {
-      await put;
+    try {
+      const put = cache.put(cacheKey, response.clone()).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(put);
+      } else {
+        await put;
+      }
+    } catch (error) {
+      cache = null;
     }
   }
   return response;

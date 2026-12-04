@@ -434,6 +434,8 @@ public final class AyuGramProfileBubblesView: UIView {
     private var linkFramesPerSecond = 0
     private var lastTimestamp: Double?
     private var time: Double = 0.0
+    private var lastActivity = CACurrentMediaTime()
+    private var motionScale: CGFloat = 1.0
     private var observers: [NSObjectProtocol] = []
     private var accessibilityCache: [String: AyuBubbleAccessibilityElement] = [:]
 
@@ -465,6 +467,7 @@ public final class AyuGramProfileBubblesView: UIView {
     public var isActive: Bool = true {
         didSet {
             if self.isActive != oldValue {
+                self.noteActivity()
                 if !self.isActive {
                     self.releaseDrag()
                 }
@@ -643,6 +646,9 @@ public final class AyuGramProfileBubblesView: UIView {
                 bubble.appear = bubble.removing ? 0.0 : 1.0
             }
         }
+        if self.bubbles.contains(where: { $0.removing || $0.appear < 1.0 }) {
+            self.noteActivity()
+        }
         self.updateRunning()
         self.render(dt: 0.0)
     }
@@ -658,7 +664,46 @@ public final class AyuGramProfileBubblesView: UIView {
         guard let layout = self.currentLayout, layout.collapseFraction < 0.62 || self.draggedBubble != nil else {
             return false
         }
+        if self.motionScale <= 0.0 && self.isSettled {
+            return false
+        }
         return !self.bubbles.isEmpty
+    }
+
+    private static var heatStopsMotion: Bool {
+        let info = ProcessInfo.processInfo
+        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
+
+    private var isSettled: Bool {
+        if self.isSpinning || self.draggedBubble != nil || self.musicPlaying {
+            return false
+        }
+        for bubble in self.bubbles {
+            if bubble.removing || bubble.appear < 1.0 || bubble.lift > 0.001 || bubble.liftTarget > 0.0 || abs(bubble.hop) > 0.05 || abs(bubble.hopVelocity) > 0.5 || bubble.tapPulse > 0.0 {
+                return false
+            }
+        }
+        return true
+    }
+
+    private var wantsCalm: Bool {
+        if AyuGramProfileBubblesView.heatStopsMotion {
+            return true
+        }
+        return CACurrentMediaTime() - self.lastActivity > 20.0
+    }
+
+    private func noteActivity() {
+        self.lastActivity = CACurrentMediaTime()
+        if !AyuGramProfileBubblesView.heatStopsMotion {
+            self.motionScale = 1.0
+        }
+    }
+
+    private func wakeForActivity() {
+        self.noteActivity()
+        self.updateRunning()
     }
 
     private func updateRunning() {
@@ -687,6 +732,9 @@ public final class AyuGramProfileBubblesView: UIView {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        if self.window != nil {
+            self.noteActivity()
+        }
         if self.window == nil {
             self.releaseDrag()
         }
@@ -710,7 +758,22 @@ public final class AyuGramProfileBubblesView: UIView {
             dt = 1.0 / 60.0
         }
         self.lastTimestamp = now
-        self.render(dt: dt)
+        if self.isSpinning || self.draggedBubble != nil || self.musicPlaying {
+            self.lastActivity = now
+        }
+        let calm = self.wantsCalm
+        let settled = self.isSettled
+        if !calm {
+            if self.motionScale < 1.0 {
+                self.motionScale = min(1.0, max(self.motionScale, 0.02) + CGFloat(dt) * 2.0)
+            }
+        } else if settled {
+            self.motionScale *= CGFloat(exp(-dt * 2.2))
+            if self.motionScale < 0.02 {
+                self.motionScale = 0.0
+            }
+        }
+        self.render(dt: settled ? dt * Double(self.motionScale) : dt)
         if !self.shouldRun {
             self.link?.isPaused = true
             self.lastTimestamp = nil
@@ -747,6 +810,9 @@ public final class AyuGramProfileBubblesView: UIView {
         }
         if isPlaying != self.musicPlaying {
             self.musicPlaying = isPlaying
+            if isPlaying {
+                self.wakeForActivity()
+            }
             self.fallbackBeatIndex = -1
             self.levelFast = 0.0
             self.levelSlow = 0.0
@@ -822,6 +888,7 @@ public final class AyuGramProfileBubblesView: UIView {
 
     public func spinBegan() {
         self.isSpinning = true
+        self.wakeForActivity()
     }
 
     public func spinChanged(translationX: CGFloat) {
@@ -1127,6 +1194,7 @@ public final class AyuGramProfileBubblesView: UIView {
         }
         if AyuGramProfileBubblesView.motionAllowed {
             bubble.tapPulse = 1.0
+            self.wakeForActivity()
         }
         self.action?(bubble.item)
     }
@@ -1139,6 +1207,7 @@ public final class AyuGramProfileBubblesView: UIView {
                 return
             }
             self.draggedBubble = bubble
+            self.wakeForActivity()
             bubble.liftTarget = 1.0
             bubble.dragCenter = bubble.displayCenter
             bubble.dragVelocity = CGPoint()

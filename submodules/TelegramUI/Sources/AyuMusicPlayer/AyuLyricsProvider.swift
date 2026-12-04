@@ -8,6 +8,14 @@ struct AyuTrackQuery: Equatable {
     let album: String?
     let duration: Double
 
+    var isTempoShifted: Bool {
+        return AyuLyricsTempo.hasSpeedHint(self.title)
+    }
+
+    var searchTitle: String {
+        return AyuLyricsTempo.cleanTitle(self.title)
+    }
+
     var cacheKey: String {
         return AyuLyricsProvider.normalize(self.artist) + "|" + AyuLyricsProvider.normalize(self.title) + "|" + "\(Int(self.duration.rounded()))"
     }
@@ -122,7 +130,7 @@ final class AyuLyricsProvider {
     }
 
     private static func score(query: AyuTrackQuery, title: String, artist: String, duration: Double?) -> Double {
-        var value = self.similarity(query.title, title) * 2.0
+        var value = max(self.similarity(query.title, title), self.similarity(query.searchTitle, title)) * 2.0
         if !query.artist.isEmpty {
             value += max(self.similarity(query.artist, artist), self.similarity(self.primaryArtist(query.artist), self.primaryArtist(artist))) * 1.5
         } else {
@@ -134,6 +142,8 @@ final class AyuLyricsProvider {
                 value += 1.0
             } else if difference <= 6.0 {
                 value += 0.5
+            } else if AyuLyricsTempo.isPlausible(source: duration, audio: query.duration) && (query.isTempoShifted || self.similarity(query.searchTitle, title) >= 0.8) {
+                value += query.isTempoShifted ? 0.4 : 0.0
             } else if difference > 20.0 {
                 value -= 1.5
             }
@@ -169,7 +179,7 @@ final class AyuLyricsProvider {
             return .single(cached)
         }
         var components = URLComponents(string: "https://itunes.apple.com/search")!
-        let term = (query.artist.isEmpty ? query.title : self.searchTerm(query))
+        let term = (query.artist.isEmpty ? query.searchTitle : self.searchTerm(query))
         components.queryItems = [
             URLQueryItem(name: "term", value: term),
             URLQueryItem(name: "entity", value: "song"),
@@ -213,7 +223,7 @@ final class AyuLyricsProvider {
     }
 
     private func searchTerm(_ query: AyuTrackQuery) -> String {
-        return AyuLyricsProvider.primaryArtist(query.artist) + " " + query.title.replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression)
+        return AyuLyricsProvider.primaryArtist(query.artist) + " " + query.searchTitle.replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression)
     }
 
     private func lrclibGet(title: String, artist: String, album: String?, duration: Double) -> Signal<[String: Any]?, NoError> {
@@ -238,9 +248,12 @@ final class AyuLyricsProvider {
         }
     }
 
-    private func lrclibSearch(query: AyuTrackQuery, title: String, artist: String) -> Signal<[String: Any]?, NoError> {
+    private func lrclibSearch(query: AyuTrackQuery, title: String, artist: String, freeText: Bool = false) -> Signal<[String: Any]?, NoError> {
         var components = URLComponents(string: "https://lrclib.net/api/search")!
-        if artist.isEmpty {
+        if freeText {
+            let primary = AyuLyricsProvider.primaryArtist(artist)
+            components.queryItems = [URLQueryItem(name: "q", value: primary.isEmpty ? title : primary + " " + title)]
+        } else if artist.isEmpty {
             components.queryItems = [URLQueryItem(name: "q", value: title)]
         } else {
             components.queryItems = [
@@ -276,12 +289,33 @@ final class AyuLyricsProvider {
         }
     }
 
-    private static func lyrics(from item: [String: Any], duration: Double, source: String) -> AyuLyrics? {
+    static func sourceDuration(_ item: [String: Any]) -> Double? {
+        if let value = item["duration"] as? Double, value > 1.0 {
+            return value
+        }
+        if let value = item["duration"] as? Int, value > 1 {
+            return Double(value)
+        }
+        return nil
+    }
+
+    static func tempoAdjusted(_ lyrics: AyuLyrics, sourceDuration: Double?, audioDuration: Double, hinted: Bool) -> AyuLyrics {
+        let lastEnd = lyrics.lines.last(where: { !$0.isInterlude })?.end ?? 0.0
+        let factor = AyuLyricsTempo.factor(sourceDuration: sourceDuration, audioDuration: audioDuration, lastLineEnd: lastEnd, hinted: hinted)
+        return lyrics.retimed(by: factor)
+    }
+
+    private static func lyrics(from item: [String: Any], duration: Double, source: String, audioDuration: Double? = nil, hinted: Bool = false) -> AyuLyrics? {
         if let instrumental = item["instrumental"] as? Bool, instrumental {
             return AyuLyrics(lines: [], isSynced: false, hasWordTiming: false, source: source)
         }
-        if let synced = item["syncedLyrics"] as? String, let parsed = AyuLyricsParser.parseLRC(synced, duration: duration) {
-            return AyuLyrics(lines: parsed.lines, isSynced: true, hasWordTiming: parsed.hasWordTiming, source: source)
+        let itemDuration = AyuLyricsProvider.sourceDuration(item)
+        if let synced = item["syncedLyrics"] as? String, let parsed = AyuLyricsParser.parseLRC(synced, duration: itemDuration ?? duration) {
+            let lyrics = AyuLyrics(lines: parsed.lines, isSynced: true, hasWordTiming: parsed.hasWordTiming, source: source)
+            guard let audioDuration else {
+                return lyrics
+            }
+            return AyuLyricsProvider.tempoAdjusted(lyrics, sourceDuration: itemDuration, audioDuration: audioDuration, hinted: hinted)
         }
         if let plain = item["plainLyrics"] as? String {
             let lines = AyuLyricsParser.parsePlain(plain)
@@ -297,18 +331,18 @@ final class AyuLyricsProvider {
         return AyuLyricsProvider.cacheDirectory.appendingPathComponent(String(safe.prefix(180)) + ".json")
     }
 
-    private func loadDisk(_ key: String, duration: Double) -> AyuLyrics? {
+    private func loadDisk(_ key: String, duration: Double, hinted: Bool) -> AyuLyrics? {
         guard let data = try? Data(contentsOf: self.diskURL(key)), let item = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
             return nil
         }
-        var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: item["source"] as? String ?? "LRCLIB")
+        var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: item["source"] as? String ?? "LRCLIB", audioDuration: duration, hinted: hinted)
         lyrics?.attribution = AyuLyricsAttribution(provider: "LRCLIB", uploader: nil, maker: nil)
         return lyrics
     }
 
     private func storeDisk(_ key: String, item: [String: Any]) {
         var stored: [String: Any] = ["source": "LRCLIB"]
-        for field in ["syncedLyrics", "plainLyrics", "instrumental"] {
+        for field in ["syncedLyrics", "plainLyrics", "instrumental", "duration"] {
             if let value = item[field], !(value is NSNull) {
                 stored[field] = value
             }
@@ -337,7 +371,7 @@ final class AyuLyricsProvider {
         return AyuLyricsProvider.cacheDirectory.appendingPathComponent("spicy-" + String(safe.prefix(170)) + ".json")
     }
 
-    private func loadSpicyDisk(_ key: String, duration: Double) -> (found: Bool, lyrics: AyuLyrics?) {
+    private func loadSpicyDisk(_ key: String, duration: Double, hinted: Bool) -> (found: Bool, lyrics: AyuLyrics?) {
         let url = self.spicyDiskURL(key)
         guard let data = try? Data(contentsOf: url), let item = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any], let fetchedAt = item["fetchedAt"] as? Double else {
             return (false, nil)
@@ -354,13 +388,17 @@ final class AyuLyricsProvider {
         guard let body = item["body"] as? [String: Any] else {
             return (false, nil)
         }
-        return (true, AyuSpicyLyricsParser.parse(body, duration: duration))
+        let sourceDuration = item["sourceDuration"] as? Double
+        return (true, AyuSpicyLyricsParser.parse(body, duration: sourceDuration ?? duration).map { AyuLyricsProvider.tempoAdjusted($0, sourceDuration: sourceDuration, audioDuration: duration, hinted: hinted) })
     }
 
-    private func storeSpicyDisk(_ key: String, body: [String: Any]?) {
+    private func storeSpicyDisk(_ key: String, body: [String: Any]?, sourceDuration: Double?) {
         var stored: [String: Any] = ["fetchedAt": CFAbsoluteTimeGetCurrent()]
         if let body {
             stored["body"] = body
+            if let sourceDuration {
+                stored["sourceDuration"] = sourceDuration
+            }
         } else {
             stored["missing"] = true
         }
@@ -369,16 +407,22 @@ final class AyuLyricsProvider {
         }
     }
 
-    private func spicyRequest(_ url: URL) -> Signal<(status: Int, body: [String: Any]?), NoError> {
+    private func spicyRequest(_ url: URL) -> Signal<(status: Int, body: [String: Any]?, sourceDuration: Double?), NoError> {
         let session = self.session
         return Signal { subscriber in
             let task = session.dataTask(with: url, completionHandler: { data, response, _ in
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 var body: [String: Any]?
+                var sourceDuration: Double?
                 if status == 200, let data, let json = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] {
                     body = json["Body"] as? [String: Any]
+                    if let value = json["Duration"] as? Double, value > 1.0 {
+                        sourceDuration = value
+                    } else if let value = json["Duration"] as? Int, value > 1 {
+                        sourceDuration = Double(value)
+                    }
                 }
-                subscriber.putNext((status, body))
+                subscriber.putNext((status, body, sourceDuration))
                 subscriber.putCompletion()
             })
             task.resume()
@@ -389,7 +433,7 @@ final class AyuLyricsProvider {
     }
 
     private func spicyLyrics(query: AyuTrackQuery, spotifyId: String?) -> Signal<AyuLyrics?, NoError> {
-        let key = spotifyId.map { "s|" + $0 } ?? ("q|" + query.cacheKey)
+        let key = spotifyId.map { "s|" + $0 } ?? ("q2|" + query.cacheKey)
         self.lock.lock()
         let cached = self.memoryCache["spicy|" + key]
         self.lock.unlock()
@@ -400,7 +444,10 @@ final class AyuLyricsProvider {
         if let spotifyId {
             components.queryItems = [URLQueryItem(name: "spotify", value: spotifyId)]
         } else {
-            var items = [URLQueryItem(name: "title", value: query.title)]
+            var items = [URLQueryItem(name: "title", value: query.searchTitle)]
+            if query.isTempoShifted {
+                items.append(URLQueryItem(name: "tempo", value: "1"))
+            }
             if !query.artist.isEmpty {
                 items.append(URLQueryItem(name: "artist", value: query.artist))
             }
@@ -413,8 +460,9 @@ final class AyuLyricsProvider {
             return .single(nil)
         }
         let duration = query.duration
+        let hinted = query.isTempoShifted
         let disk: Signal<(found: Bool, lyrics: AyuLyrics?), NoError> = Signal { [weak self] subscriber in
-            subscriber.putNext(self?.loadSpicyDisk(key, duration: duration) ?? (false, nil))
+            subscriber.putNext(self?.loadSpicyDisk(key, duration: duration, hinted: hinted) ?? (false, nil))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(self.queue)
@@ -433,18 +481,19 @@ final class AyuLyricsProvider {
             }
             return self.spicyRequest(url)
             |> map { result -> AyuLyrics? in
-                if result.status == 200, let body = result.body, let lyrics = AyuSpicyLyricsParser.parse(body, duration: duration) {
+                if result.status == 200, let body = result.body, let parsed = AyuSpicyLyricsParser.parse(body, duration: result.sourceDuration ?? duration) {
+                    let lyrics = AyuLyricsProvider.tempoAdjusted(parsed, sourceDuration: result.sourceDuration, audioDuration: duration, hinted: hinted)
                     self.lock.lock()
                     self.memoryCache["spicy|" + key] = lyrics
                     self.lock.unlock()
                     self.queue.async {
-                        self.storeSpicyDisk(key, body: body)
+                        self.storeSpicyDisk(key, body: body, sourceDuration: result.sourceDuration)
                     }
                     return lyrics
                 }
                 if result.status == 404 {
                     self.queue.async {
-                        self.storeSpicyDisk(key, body: nil)
+                        self.storeSpicyDisk(key, body: nil, sourceDuration: nil)
                     }
                 }
                 return nil
@@ -478,7 +527,7 @@ final class AyuLyricsProvider {
             return self.match(query) |> map { match in (nil, match) }
         }
         let disk: Signal<AyuLyrics?, NoError> = Signal { [weak self] subscriber in
-            subscriber.putNext(self?.loadDisk(key, duration: query.duration))
+            subscriber.putNext(self?.loadDisk(key, duration: query.duration, hinted: query.isTempoShifted))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(self.queue)
@@ -496,25 +545,41 @@ final class AyuLyricsProvider {
             return self.match(query)
             |> mapToSignal { match -> Signal<(AyuLyrics?, AyuTrackMatch?), NoError> in
                 let duration = match?.duration ?? query.duration
+                let title = query.searchTitle
+                let primary = AyuLyricsProvider.primaryArtist(query.artist)
                 var attempts: [Signal<[String: Any]?, NoError>] = []
                 if let match {
                     attempts.append(self.lrclibGet(title: match.title, artist: match.artist, album: match.album, duration: match.duration))
                     attempts.append(self.lrclibGet(title: match.title, artist: match.artist, album: nil, duration: match.duration))
                 }
                 if !query.artist.isEmpty {
-                    attempts.append(self.lrclibGet(title: query.title, artist: query.artist, album: nil, duration: query.duration))
+                    attempts.append(self.lrclibGet(title: title, artist: query.artist, album: nil, duration: query.duration))
+                    if primary != query.artist {
+                        attempts.append(self.lrclibGet(title: title, artist: primary, album: nil, duration: query.duration))
+                    }
                 }
-                attempts.append(self.lrclibSearch(query: query, title: match?.title ?? query.title, artist: match?.artist ?? query.artist))
-                if match != nil {
-                    attempts.append(self.lrclibSearch(query: query, title: query.title, artist: query.artist))
+                attempts.append(self.lrclibSearch(query: query, title: match?.title ?? title, artist: match?.artist ?? query.artist))
+                if match != nil || title != query.title {
+                    attempts.append(self.lrclibSearch(query: query, title: title, artist: query.artist))
                 }
-                return self.firstLyrics(attempts, duration: duration, key: key)
+                attempts.append(self.lrclibSearch(query: query, title: title, artist: query.artist, freeText: true))
+                if !query.artist.isEmpty {
+                    attempts.append(self.lrclibSearch(query: query, title: title, artist: ""))
+                }
+                if let dash = title.range(of: " - ") {
+                    let left = String(title[..<dash.lowerBound]).trimmingCharacters(in: .whitespaces)
+                    let right = String(title[dash.upperBound...]).trimmingCharacters(in: .whitespaces)
+                    if !left.isEmpty && !right.isEmpty {
+                        attempts.append(self.lrclibSearch(query: query, title: right, artist: left))
+                    }
+                }
+                return self.firstLyrics(attempts, duration: duration, key: key, audioDuration: query.duration, hinted: query.isTempoShifted)
                 |> map { lyrics in (lyrics, match) }
             }
         }
     }
 
-    private func firstLyrics(_ attempts: [Signal<[String: Any]?, NoError>], duration: Double, key: String) -> Signal<AyuLyrics?, NoError> {
+    private func firstLyrics(_ attempts: [Signal<[String: Any]?, NoError>], duration: Double, key: String, audioDuration: Double, hinted: Bool) -> Signal<AyuLyrics?, NoError> {
         guard let first = attempts.first else {
             self.lock.lock()
             self.missingCache[key] = CFAbsoluteTimeGetCurrent()
@@ -527,7 +592,7 @@ final class AyuLyricsProvider {
             guard let self else {
                 return .single(nil)
             }
-            if let item, var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB") {
+            if let item, var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB", audioDuration: audioDuration, hinted: hinted) {
                 lyrics.attribution = AyuLyricsAttribution(provider: "LRCLIB", uploader: nil, maker: nil)
                 if lyrics.isSynced || rest.isEmpty || !lyrics.lines.isEmpty {
                     self.lock.lock()
@@ -539,7 +604,7 @@ final class AyuLyricsProvider {
                     if lyrics.isSynced || lyrics.lines.isEmpty {
                         return .single(lyrics)
                     }
-                    return self.firstLyrics(rest, duration: duration, key: key + "#synced")
+                    return self.firstLyrics(rest, duration: duration, key: key + "#synced", audioDuration: audioDuration, hinted: hinted)
                     |> map { better in
                         if let better, better.isSynced {
                             self.lock.lock()
@@ -551,7 +616,7 @@ final class AyuLyricsProvider {
                     }
                 }
             }
-            return self.firstLyrics(rest, duration: duration, key: key)
+            return self.firstLyrics(rest, duration: duration, key: key, audioDuration: audioDuration, hinted: hinted)
         }
     }
 

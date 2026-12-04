@@ -72,6 +72,85 @@ struct AyuLyrics: Equatable {
     }
 }
 
+extension AyuLyricWord {
+    func retimed(by factor: Double) -> AyuLyricWord {
+        var word = AyuLyricWord(text: self.text, start: self.start * factor, end: self.end * factor)
+        word.joinsNext = self.joinsNext
+        return word
+    }
+}
+
+extension AyuLyricLine {
+    func retimed(by factor: Double) -> AyuLyricLine {
+        var line = AyuLyricLine(start: self.start * factor, end: self.end * factor, words: self.words.map { $0.retimed(by: factor) }, isInterlude: self.isInterlude)
+        line.background = self.background.map { $0.retimed(by: factor) }
+        line.isOpposite = self.isOpposite
+        return line
+    }
+}
+
+extension AyuLyrics {
+    func retimed(by factor: Double) -> AyuLyrics {
+        guard self.isSynced, factor.isFinite, factor > 0.0, abs(factor - 1.0) > 0.001 else {
+            return self
+        }
+        var lyrics = AyuLyrics(lines: self.lines.map { $0.retimed(by: factor) }, isSynced: self.isSynced, hasWordTiming: self.hasWordTiming, source: self.source)
+        lyrics.attribution = self.attribution
+        return lyrics
+    }
+}
+
+enum AyuLyricsTempo {
+    private static let hintPattern = "(sped|speed)[\\s-]*up|spedup|slowed|nightcore|daycore|reverb|super\\s*slowed|ускор|замедл|спид\\s*ап|слоуд"
+
+    static func hasSpeedHint(_ text: String) -> Bool {
+        return text.range(of: AyuLyricsTempo.hintPattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    static func cleanTitle(_ title: String) -> String {
+        var text = title
+        let patterns = [
+            "\\s*[\\(\\[][^\\)\\]]*(" + AyuLyricsTempo.hintPattern + ")[^\\)\\]]*[\\)\\]]",
+            "\\s+[-–—|]\\s*[^-–—|]*(" + AyuLyricsTempo.hintPattern + ").*$",
+            "\\s+(" + AyuLyricsTempo.hintPattern + ")(\\s*(\\+|and|&)\\s*(reverb|slowed))?\\s*$"
+        ]
+        for pattern in patterns {
+            text = text.replacingOccurrences(of: pattern, with: "", options: [.regularExpression, .caseInsensitive])
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? title : trimmed
+    }
+
+    static func isPlausible(source: Double, audio: Double) -> Bool {
+        guard source > 1.0, audio > 1.0 else {
+            return true
+        }
+        let ratio = audio / source
+        return ratio >= 0.62 && ratio <= 1.6
+    }
+
+    static func factor(sourceDuration: Double?, audioDuration: Double, lastLineEnd: Double, hinted: Bool) -> Double {
+        guard let source = sourceDuration, source > 1.0, audioDuration > 1.0 else {
+            return 1.0
+        }
+        let ratio = audioDuration / source
+        guard ratio >= 0.62 && ratio <= 1.6 else {
+            return 1.0
+        }
+        let difference = abs(ratio - 1.0)
+        if hinted {
+            return difference >= 0.015 ? ratio : 1.0
+        }
+        if difference < 0.07 || (ratio > 1.0 && difference < 0.12) {
+            return 1.0
+        }
+        if ratio < 1.0 && lastLineEnd > 0.0 && lastLineEnd <= audioDuration + 1.0 {
+            return 1.0
+        }
+        return ratio
+    }
+}
+
 enum AyuLyricsParser {
     static func parseTimestamp(_ value: Substring) -> Double? {
         let trimmed = value.trimmingCharacters(in: .whitespaces)

@@ -183,6 +183,17 @@ async function linkCommand(env, owner, text) {
   await telegram(env, 'sendMessage', { chat_id: owner, text: response && response.ok ? (remove ? '✅ Убран из опасных: ' : '⛔ Добавлен в опасные: ') + host : 'Не получилось, попробуй ещё раз', link_preview_options: { is_disabled: true } });
 }
 
+function growthText(data) {
+  const lines = ['📈 Рост AyuGram', '', '🆕 Новые установки (уникальные аккаунты, переустановки не считаются)', 'сегодня: ' + data.newToday, 'за 7 дней: ' + data.newWeek, 'за 30 дней: ' + data.newMonth, 'за всё время: ' + data.newTotal, '', '👥 Активные', 'за сутки: ' + data.active1d, 'за 7 дней: ' + data.active7d, 'живых (заходили за 60 дней): ' + data.alive];
+  lines.push('', '📅 Новые по дням');
+  const peak = Math.max(1, ...data.perDay.map((item) => item.count));
+  for (const item of data.perDay) {
+    lines.push(item.day.slice(5).split('-').reverse().join('.') + '  ' + '▇'.repeat(item.count ? Math.max(1, Math.round(item.count * 12 / peak)) : 0) + ' ' + item.count);
+  }
+  lines.push('', 'Считается по анонимной статистике приложения: установка засчитывается, когда в ней впервые появляется аккаунт, которого раньше не было ни в одной установке.');
+  return lines.join('\n').slice(0, 4000);
+}
+
 async function stats(env, path, method, body) {
   const stub = statsStub(env);
   if (!stub) {
@@ -538,6 +549,8 @@ async function handleVerify(env, request) {
   await telegram(env, 'answerCallbackQuery', { callback_query_id: request.query.id, text: text.split('\n')[0], show_alert: result.status !== 'verified' });
 }
 
+let menuCleared = false;
+
 export async function handleBot(request, env, ctx) {
   if (request.method !== 'POST' || !env.REPORT_BOT_TOKEN || !env.REPORT_CHAT_ID) {
     return new Response('not found\n', { status: 404 });
@@ -569,12 +582,22 @@ export async function handleBot(request, env, ctx) {
     return new Response('ok\n');
   }
   const work = (async () => {
+    if (!menuCleared) {
+      menuCleared = true;
+      await telegram(env, 'deleteMyCommands', {});
+      await telegram(env, 'deleteMyCommands', { scope: { type: 'chat', chat_id: owner } });
+      await telegram(env, 'setChatMenuButton', { chat_id: owner, menu_button: { type: 'default' } });
+    }
     if (query) {
       await handleCallback(env, query);
     } else if (message && message.chat && String(message.chat.id) === owner && typeof message.text === 'string') {
       if (/^\/market(\s|$|@)/.test(message.text)) {
         const pending = await marketPendingText(env);
         await telegram(env, 'sendMessage', { chat_id: owner, text: pending.text, link_preview_options: { is_disabled: true }, reply_markup: pending.markup });
+      } else if (/^\/(growth|stats)(\s|$|@)/.test(message.text)) {
+        const response = await stats(env, '/growth', 'GET');
+        const data = response && response.ok ? await response.json() : null;
+        await telegram(env, 'sendMessage', { chat_id: owner, text: data ? growthText(data) : 'Не получилось, попробуй ещё раз' });
       } else if (message.text.startsWith('/bans') || message.text.startsWith('/blocks')) {
         await sendBans(env, owner);
       } else if (/^\/pay(\s|$|@)/.test(message.text)) {
@@ -620,7 +643,7 @@ export async function handleBot(request, env, ctx) {
           await telegram(env, 'sendMessage', { chat_id: owner, text: '⛔ Готово. Причина: ' + note });
         }
       } else if (message.text.startsWith('/start')) {
-        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать. /blockrepo владелец/репо причина — заблокировать все сборки из чужого репозитория, /unblockrepo — снять.' });
+        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /stats — рост: новые установки за день, неделю и всё время. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать. /blockrepo владелец/репо причина — заблокировать все сборки из чужого репозитория, /unblockrepo — снять.' });
       }
     }
   })().catch((error) => console.log('bot update failed: ' + error));

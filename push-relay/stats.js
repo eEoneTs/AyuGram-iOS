@@ -314,6 +314,88 @@ export class Stats {
     return true;
   }
 
+  async seedNew() {
+    const storage = this.state.storage;
+    if ((await storage.get('utot')) !== undefined) {
+      return;
+    }
+    const installs = [...(await storage.list({ prefix: 'i:' })).values()].sort((x, y) => (x.first || x.seen || 0) - (y.first || y.seen || 0));
+    const seen = new Set();
+    const days = new Map();
+    let total = 0;
+    for (const value of installs) {
+      const hashes = cleanAccounts(value.accounts);
+      if (!hashes.length || hashes.some((hash) => seen.has(hash))) {
+        hashes.forEach((hash) => seen.add(hash));
+        continue;
+      }
+      hashes.forEach((hash) => seen.add(hash));
+      const day = kyivDay(value.first || value.seen || Date.now());
+      days.set(day, (days.get(day) || 0) + 1);
+      total += 1;
+    }
+    const entries = [...[...days].map(([day, count]) => ['ud:' + day, count]), ...[...seen].map((hash) => ['ua:' + hash, true])];
+    for (let index = 0; index < entries.length; index += 128) {
+      await storage.put(Object.fromEntries(entries.slice(index, index + 128)));
+    }
+    await storage.put('utot', total);
+  }
+
+  async countNew(accounts, now) {
+    const storage = this.state.storage;
+    const hashes = cleanAccounts(accounts);
+    if (!hashes.length) {
+      return;
+    }
+    await this.seedNew();
+    const known = await storage.get(hashes.map((hash) => 'ua:' + hash));
+    if (known.size === hashes.length) {
+      return;
+    }
+    await storage.put(Object.fromEntries(hashes.map((hash) => ['ua:' + hash, true])));
+    if (known.size) {
+      return;
+    }
+    const key = 'ud:' + kyivDay(now);
+    await storage.put(key, ((await storage.get(key)) || 0) + 1);
+    await storage.put('utot', ((await storage.get('utot')) || 0) + 1);
+  }
+
+  async growth(now) {
+    const storage = this.state.storage;
+    await this.seedNew();
+    const days = Array.from({ length: 31 }, (_, index) => kyivDay(now - index * 86400000));
+    const unique = [...new Set(days)];
+    const fresh = await storage.get(unique.map((day) => 'ud:' + day));
+    const perDay = unique.map((day) => ({ day, count: fresh.get('ud:' + day) || 0 }));
+    const sum = (count) => perDay.slice(0, count).reduce((total, item) => total + item.count, 0);
+    let active1d = 0;
+    let active7d = 0;
+    let alive = 0;
+    for (const value of (await storage.list({ prefix: 'i:' })).values()) {
+      if (now - value.seen > INSTALL_TTL_MS) {
+        continue;
+      }
+      alive += 1;
+      if (now - value.seen < 86400000) {
+        active1d += 1;
+      }
+      if (now - value.seen < 7 * 86400000) {
+        active7d += 1;
+      }
+    }
+    return {
+      newToday: perDay[0].count,
+      newWeek: sum(7),
+      newMonth: sum(30),
+      newTotal: (await storage.get('utot')) || 0,
+      active1d,
+      active7d,
+      alive,
+      perDay: perDay.slice(0, 14),
+    };
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     const storage = this.state.storage;
@@ -337,6 +419,7 @@ export class Stats {
         return new Response('limit\n', { status: 429 });
       }
       install.first = previous && previous.first ? previous.first : install.seen;
+      await this.countNew(install.accounts, now);
       await storage.put('i:' + install.id, install);
       return new Response('ok\n');
     }
@@ -383,6 +466,9 @@ export class Stats {
         }
       }
       return Response.json({ banned, warning: warning ? warning.id : null, blocked, banReason: banned ? banReason : null, blockReason: blocked ? blockReason : null, notify });
+    }
+    if (request.method === 'GET' && url.pathname === '/growth') {
+      return Response.json(await this.growth(now));
     }
     if (request.method === 'POST' && url.pathname === '/pending') {
       await storage.put('pend', { ...(await request.json()), time: now });
@@ -786,6 +872,12 @@ export function reportMessage(report) {
 }
 
 const kyivTime = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const kyivDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+export function kyivDay(time) {
+  return kyivDate.format(new Date(time));
+}
 
 function kyiv(time) {
   return time ? kyivTime.format(new Date(time)) : '-';

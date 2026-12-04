@@ -97,6 +97,10 @@ extension ProfilePageCore {
         input.leadingCardHeights = leadingCardHeights
         // My Profile has no buttons' band (today's, slice 7b).
         input.reservesButtonsBand = page.reservesButtonsBand
+        if let info = self.ayuDesigner.info {
+            input.avatarScale = info.avatarScale
+            input.titleScale = info.titleScale
+        }
 
         // The pills: "when?" (a hidden last seen) and Balance (a wallet of at least 0.1 TON), as today's header.
         // Measured here for the layout (their colour does not change their size), drawn below in the header's.

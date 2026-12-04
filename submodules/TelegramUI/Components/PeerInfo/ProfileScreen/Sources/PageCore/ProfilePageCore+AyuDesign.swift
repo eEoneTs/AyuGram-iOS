@@ -165,9 +165,7 @@ extension ProfilePageCore {
             target = 0.25
         }
         var scale = 1.0 + (CGFloat(item.scale) - 1.0) * factor
-        if key == "avatar" {
-            scale *= 1.0 + (info.avatarScale - 1.0) * factor
-        } else if key == "title" {
+        if key == "title" {
             scale *= 1.0 + (info.titleScale - 1.0) * factor
         }
         return ProfileHeaderView.AyuDesignPose(offset: CGPoint(x: CGFloat(item.x) * width * factor, y: CGFloat(item.y) * width * factor), scale: scale, alpha: max(0.0, 1.0 + (target - 1.0) * factor))

@@ -225,6 +225,7 @@ final class ProfilePageCore {
             return UIAccessibility.isReduceMotionEnabled
         })
         self.motionDriver = ProfileMotionDriver(motion: self.motion)
+        self.motionDriver.limitsFrameRate = true
     }
 
     deinit {

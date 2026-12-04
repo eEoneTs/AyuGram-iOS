@@ -282,7 +282,7 @@ public func profileCollapse(_ input: ProfileCollapseInput) -> ProfileCollapse {
 
     // The content's top (the buttons') reaches the collapsed header's bottom.
     // The Balance pill's row (shared with the music island) pushes the content down 40.
-    let pillInset = ((header.balancePillFrame != nil || header.musicIslandFrame != nil) ? ProfileMusicIslandMetrics.push : 0.0) + header.serverLineInset
+    let pillInset = header.belowStatusInset
     let contentTop = header.statusCenterY + ProfileHeaderMetrics.buttonsBelowStatus + pillInset
     let collapsedScroll = max(collapse, contentTop - (rowCenterY + M.headerBottomOffset))
     let hiddenScroll = header.buttonFrames.isEmpty ? collapsedScroll : max(collapsedScroll, contentTop + ProfileHeaderMetrics.cardBelowButtonsTop - (rowCenterY + M.headerBottomOffset))

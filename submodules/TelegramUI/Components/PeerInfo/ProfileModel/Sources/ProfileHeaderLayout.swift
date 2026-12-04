@@ -27,6 +27,8 @@ public struct ProfileHeaderLayoutInput: Equatable {
     /// The music island's measured width (slice 8b, F §2.7); 0 for none.
     public var musicIslandWidth: CGFloat = 0.0
     public var serverLineHeight: CGFloat = 0.0
+    public var avatarScale: CGFloat = 1.0
+    public var titleScale: CGFloat = 1.0
 
     public init(width: CGFloat, rowCenterY: CGFloat, sideInsetLeft: CGFloat, sideInsetRight: CGFloat, nameLineCount: Int, hasLevel: Bool, buttonCount: Int, cardRowHeights: [CGFloat], statusWidth: CGFloat = 0.0) {
         self.width = width
@@ -71,6 +73,7 @@ public struct ProfileHeaderLayout: Equatable {
     public let contentBottom: CGFloat
     public var serverLineCenterY: CGFloat? = nil
     public var serverLineInset: CGFloat = 0.0
+    public var belowStatusInset: CGFloat = 0.0
 }
 
 /// The prototype's numbers (F §2.0-2.6), as offsets from the bar's button row centre (86 on 402 × 874).
@@ -140,15 +143,21 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
     let bandWidth = max(0.0, input.width - input.sideInsetLeft - input.sideInsetRight)
     let cx = bandLeft + bandWidth / 2.0
     let row = input.rowCenterY
+    let avatarScale = max(0.2, min(3.0, input.avatarScale))
+    let titleScale = max(0.2, min(3.0, input.titleScale))
+    let nameLineHeight = M.nameLineHeight * titleScale
     let extraLines = CGFloat(max(0, min(2, input.nameLineCount) - 1))
-    let below = extraLines * M.nameLineHeight
+    let below = extraLines * nameLineHeight
+    let avatarSide = floor(M.avatarSize * avatarScale)
+    let avatarTop = row + M.avatarCenterOffset - M.avatarSize / 2.0
+    let avatarShift = avatarSide - M.avatarSize
+    let titleShift = nameLineHeight - M.nameLineHeight
 
-    let avatarFrame = CGRect(x: cx - M.avatarSize / 2.0, y: row + M.avatarCenterOffset - M.avatarSize / 2.0, width: M.avatarSize, height: M.avatarSize)
-    let nameCenterY = row + M.nameCenterOffset + below / 2.0
+    let avatarFrame = CGRect(x: cx - avatarSide / 2.0, y: avatarTop, width: avatarSide, height: avatarSide)
+    let nameCenterY = row + M.nameCenterOffset + avatarShift + titleShift / 2.0 + below / 2.0
     let nameMaxWidth = max(0.0, bandWidth - M.nameHorizontalInset)
 
-    let statusCenterY = row + M.statusCenterOffset + below
-    // The level, the status and the "when?" pill centre as one group in the band.
+    let statusCenterY = row + M.statusCenterOffset + avatarShift + titleShift + below
     let hasStatusBadge = input.statusBadgeSize.width > 0.0
     var statusShiftX: CGFloat = input.hasLevel ? M.levelShift : 0.0
     if hasStatusBadge {
@@ -164,36 +173,28 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
         let statusMaxX = cx + statusShiftX + input.statusWidth / 2.0
         statusBadgeFrame = CGRect(x: statusMaxX + M.statusBadgeGap, y: statusCenterY - input.statusBadgeSize.height / 2.0, width: input.statusBadgeSize.width, height: input.statusBadgeSize.height)
     }
-    // The music island and the Balance pill share one row 27 pt under the status's centre (the user, 2026-11-16: "Balance
-    // в стекле как музыка и в один ряд с ней"): 24 pt glass capsules, the island first, `musicRowGap` apart, centred as
-    // a pair; the island gives way to the pill on a narrow band. The row pushes everything below it down 40 (F §2.7).
     var musicIslandFrame: CGRect?
     var balancePillFrame: CGRect?
     var serverLineCenterY: CGFloat?
     var serverLineInset: CGFloat = 0.0
-    if input.serverLineHeight > 0.0 {
-        serverLineCenterY = statusCenterY + 8.0 + input.serverLineHeight / 2.0
-        serverLineInset = input.serverLineHeight + 4.0
+    let available = max(0.0, bandWidth - 2.0 * M.cardHorizontalInset)
+    let rowHeight = ProfileMusicIslandMetrics.height
+    var rowInset: CGFloat = 0.0
+    if input.balancePillSize.width > 0.0 {
+        let balanceWidth = min(input.balancePillSize.width, available)
+        balancePillFrame = CGRect(x: cx - balanceWidth / 2.0, y: statusCenterY + ProfileMusicIslandMetrics.belowStatus + rowInset, width: balanceWidth, height: rowHeight)
+        rowInset += ProfileMusicIslandMetrics.push
     }
-    var rowInset: CGFloat = serverLineInset
-    let hasIsland = input.musicIslandWidth > 0.0
-    let hasBalance = input.balancePillSize.width > 0.0
-    if hasIsland || hasBalance {
-        let available = max(0.0, bandWidth - 2.0 * M.cardHorizontalInset)
-        let rowY = statusCenterY + ProfileMusicIslandMetrics.belowStatus + serverLineInset
-        let rowHeight = ProfileMusicIslandMetrics.height
-        let balanceWidth = hasBalance ? min(input.balancePillSize.width, available) : 0.0
-        let gap = hasIsland && hasBalance ? M.musicRowGap : 0.0
-        let islandWidth = hasIsland ? min(input.musicIslandWidth, max(0.0, available - balanceWidth - gap)) : 0.0
-        var x = cx - (islandWidth + gap + balanceWidth) / 2.0
-        if hasIsland {
-            musicIslandFrame = CGRect(x: x, y: rowY, width: islandWidth, height: rowHeight)
-            x += islandWidth + gap
-        }
-        if hasBalance {
-            balancePillFrame = CGRect(x: x, y: rowY, width: balanceWidth, height: rowHeight)
-        }
-        rowInset = ProfileMusicIslandMetrics.push + serverLineInset
+    if input.serverLineHeight > 0.0 {
+        let gap: CGFloat = balancePillFrame != nil ? 14.0 : 8.0
+        serverLineCenterY = statusCenterY + rowInset + gap + input.serverLineHeight / 2.0
+        serverLineInset = input.serverLineHeight + gap - 4.0
+        rowInset += serverLineInset
+    }
+    if input.musicIslandWidth > 0.0 {
+        let islandWidth = min(input.musicIslandWidth, available)
+        musicIslandFrame = CGRect(x: cx - islandWidth / 2.0, y: statusCenterY + ProfileMusicIslandMetrics.belowStatus + rowInset, width: islandWidth, height: rowHeight)
+        rowInset += ProfileMusicIslandMetrics.push
     }
 
     let buttonsTop = statusCenterY + M.buttonsBelowStatus + rowInset
@@ -265,5 +266,6 @@ public func profileHeaderLayout(_ input: ProfileHeaderLayoutInput) -> ProfileHea
     )
     result.serverLineCenterY = serverLineCenterY
     result.serverLineInset = serverLineInset
+    result.belowStatusInset = rowInset
     return result
 }

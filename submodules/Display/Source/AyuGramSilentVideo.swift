@@ -23,6 +23,11 @@ enum AyuGramSilentVideo {
     }
 }
 
+enum AyuGramSilentVideoGate {
+    static let didChange = Notification.Name("AyuGram.BackgroundLean.didChange")
+    static var isSuspended: () -> Bool = { false }
+}
+
 final class AyuGramSilentVideoRenderer {
     let layer = AVSampleBufferDisplayLayer()
     var firstFrameDisplayed: (() -> Void)?
@@ -44,11 +49,11 @@ final class AyuGramSilentVideoRenderer {
     init(url: URL) {
         self.asset = AVURLAsset(url: url)
         self.layer.videoGravity = .resizeAspectFill
-        self.gateObserver = AyuGramRenderGate.observe({ [weak self] isSuspended in
+        self.gateObserver = NotificationCenter.default.addObserver(forName: AyuGramSilentVideoGate.didChange, object: nil, queue: .main, using: { [weak self] _ in
             guard let self, self.wantsPlayback else {
                 return
             }
-            if isSuspended {
+            if AyuGramSilentVideoGate.isSuspended() {
                 self.stopDecoding()
             } else {
                 self.startDecoding()
@@ -66,7 +71,7 @@ final class AyuGramSilentVideoRenderer {
 
     func start() {
         self.wantsPlayback = true
-        if AyuGramRenderGate.isSuspended {
+        if AyuGramSilentVideoGate.isSuspended() {
             return
         }
         self.startDecoding()

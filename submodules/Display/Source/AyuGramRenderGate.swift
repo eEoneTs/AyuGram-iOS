@@ -87,5 +87,6 @@ public enum AyuGramRenderGate {
             method_exchangeImplementations(originalMethod, replacementMethod)
         }
         AyuGramDisplayLinkRegistry.shared.start()
+        AyuGramSilentVideoGate.isSuspended = { AyuGramBackgroundLean.isActive }
     }
 }

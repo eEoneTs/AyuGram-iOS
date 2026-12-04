@@ -177,7 +177,7 @@ public final class ProfileGiftOrbitsView {
     public var isPageVisible = true {
         didSet {
             if self.isPageVisible != oldValue && self.isPageVisible {
-                self.wakeTicker()
+                self.resumeCruise()
             }
         }
     }
@@ -185,13 +185,27 @@ public final class ProfileGiftOrbitsView {
         didSet {
             if self.allowsLens != oldValue {
                 for drop in self.drops.values {
-                    drop.suppressesLens = !self.allowsLens
+                    drop.suppressesLens = !self.lensAllowedNow
                 }
             }
         }
     }
     private var observers: [NSObjectProtocol] = []
     private var isAppActive = true
+    private var lastActivity = CACurrentMediaTime()
+    private var heatLimitsLens = AyuGiftOrbitHeat.limitsLens
+    private var lensAllowedNow: Bool {
+        return self.allowsLens && !self.heatLimitsLens
+    }
+    private var cruiseTarget: Double {
+        if UIAccessibility.isReduceMotionEnabled || AyuGiftOrbitHeat.stopsCruise {
+            return 0.0
+        }
+        if CACurrentMediaTime() - self.lastActivity > AyuGiftOrbitHeat.idleCruise {
+            return 0.0
+        }
+        return 0.35
+    }
     /// The orbits' own ticker asks for frames (the page's springs may run while it does not, 8a review I2).
     private var isTicking = false
     /// This peer's music this frame (slice 8c): the formation speeds up with the energy and pulses on the beat.
@@ -215,13 +229,13 @@ public final class ProfileGiftOrbitsView {
 
     /// The music started or is settling: the orbits take frames for it.
     func wakeForMusic() {
-        self.wakeTicker()
+        self.resumeCruise()
     }
 
     public init(context: AccountContext, motion: ProfileMotion) {
         self.context = context
         self.motion = motion
-        self.orbit.cruise = UIAccessibility.isReduceMotionEnabled ? 0.0 : 0.35
+        self.orbit.cruise = self.cruiseTarget
         self.orbit.reduceMotion = UIAccessibility.isReduceMotionEnabled
         self.frontContainer.accessibilityProvider = { [weak self] in
             return self?.accessibilityElements() ?? []
@@ -240,9 +254,17 @@ public final class ProfileGiftOrbitsView {
             guard let self else {
                 return
             }
-            self.orbit.cruise = UIAccessibility.isReduceMotionEnabled ? 0.0 : 0.35
             self.orbit.reduceMotion = UIAccessibility.isReduceMotionEnabled
-            self.wakeTicker()
+            if UIAccessibility.isReduceMotionEnabled {
+                self.orbit.cruise = 0.0
+            }
+            self.resumeCruise()
+        }))
+        self.observers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.heatChanged()
+        }))
+        self.observers.append(center.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: { [weak self] _ in
+            self?.heatChanged()
         }))
         self.observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.isAppActive = false
@@ -252,7 +274,7 @@ public final class ProfileGiftOrbitsView {
                 return
             }
             self.isAppActive = true
-            self.wakeTicker()
+            self.resumeCruise()
         }))
     }
 
@@ -302,7 +324,7 @@ public final class ProfileGiftOrbitsView {
                     // spec's "as a layout re-bakes the header").
                     self.prepareDrops()
                     for drop in self.drops.values {
-                        drop.suppressesLens = !self.allowsLens
+                        drop.suppressesLens = !self.lensAllowedNow
                     }
                     dropBake.bake.resimulate(from: CACurrentMediaTime() - dropBake.begin, ids: gifts.map(\.id))
                     self.installDropBake(dropBake)
@@ -310,7 +332,7 @@ public final class ProfileGiftOrbitsView {
                     // Held until now (no open ran, Reduce Motion) or live already: today's spring-in.
                     self.orbit.setIds(gifts.map(\.id))
                     for drop in self.drops.values {
-                        drop.suppressesLens = !self.allowsLens
+                        drop.suppressesLens = !self.lensAllowedNow
                     }
                 }
             }
@@ -470,7 +492,7 @@ public final class ProfileGiftOrbitsView {
         // Making the lenses is cheap (under 0.1 ms each on K2); the hand-off's cost is its commit, the drops' Metal
         // passes at their handed size.
         for drop in self.drops.values {
-            drop.suppressesLens = !self.allowsLens
+            drop.suppressesLens = !self.lensAllowedNow
             drop.fadeInLens(duration: 0.2)
         }
         let fade = CABasicAnimation(keyPath: "opacity")
@@ -855,6 +877,46 @@ public final class ProfileGiftOrbitsView {
         ))
     }
 
+    private func resumeCruise() {
+        self.lastActivity = CACurrentMediaTime()
+        let target = self.cruiseTarget
+        if target > self.orbit.cruise {
+            self.orbit.cruise = target
+        }
+        self.wakeTicker()
+    }
+
+    private func heatChanged() {
+        let limitsLens = AyuGiftOrbitHeat.limitsLens
+        if limitsLens != self.heatLimitsLens {
+            self.heatLimitsLens = limitsLens
+            for drop in self.drops.values {
+                drop.suppressesLens = !self.lensAllowedNow
+            }
+        }
+        let target = self.cruiseTarget
+        if target > self.orbit.cruise {
+            self.orbit.cruise = target
+        }
+        self.wakeTicker()
+    }
+
+    private func settleCruise(dt: Double) {
+        if self.pulse.on > 0.001 || self.isTouching {
+            self.lastActivity = CACurrentMediaTime()
+        }
+        let target = self.cruiseTarget
+        let current = self.orbit.cruise
+        guard target < current else {
+            return
+        }
+        var next = current + (target - current) * (1.0 - exp(-dt / 1.2))
+        if abs(next - target) < 0.004 {
+            next = target
+        }
+        self.orbit.cruise = next
+    }
+
     /// Asks for frames, when the orbits may move at all (on screen, active, not drawn in or scattered).
     private func wakeTicker() {
         guard let ticker = self.ticker, self.isPageVisible, self.isAppActive, !self.gates.isGone else {
@@ -912,6 +974,7 @@ public final class ProfileGiftOrbitsView {
             self.shownFade = max(gates.shown, self.shownFade - fadeStep)
         }
         self.flowPhase += dt * 0.9
+        self.settleCruise(dt: dt)
         #if DEBUG
         let tickStart = CACurrentMediaTime()
         #endif
@@ -982,7 +1045,7 @@ public final class ProfileGiftOrbitsView {
                 ProfileGiftOrbitsView.keepSurface(of: drop, ringIndex: m.ringIndex)
             } else if let gift = giftsById[m.id] {
                 drop = ProfileGiftDropView(context: self.context, gift: gift, surface: profileGiftDropSurface(ringIndex: m.ringIndex))
-                drop.suppressesLens = !self.allowsLens
+                drop.suppressesLens = !self.lensAllowedNow
                 self.drops[m.id] = drop
             } else {
                 continue
@@ -1153,6 +1216,10 @@ public final class ProfileGiftOrbitsView {
             CATransaction.commit()
         }
         self.isTouching = true
+        self.lastActivity = CACurrentMediaTime()
+        if self.orbit.cruise < self.cruiseTarget {
+            self.orbit.cruise = self.cruiseTarget
+        }
         self.touchStart = point
         self.handle(self.orbit.drag(translation: .zero, from: point, now: self.time))
         self.wakeTicker()
@@ -1246,5 +1313,19 @@ public final class ProfileGiftOrbitsView {
             return lhs.frame.minX < rhs.frame.minX
         }
         return result.map(\.element)
+    }
+}
+
+enum AyuGiftOrbitHeat {
+    static let idleCruise: Double = 20.0
+
+    static var limitsLens: Bool {
+        let info = ProcessInfo.processInfo
+        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.fair.rawValue
+    }
+
+    static var stopsCruise: Bool {
+        let info = ProcessInfo.processInfo
+        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     }
 }

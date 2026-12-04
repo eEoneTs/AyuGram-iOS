@@ -1948,6 +1948,12 @@ async function testRepoBlock() {
   assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 300.0 }], 213.0), null);
   assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'likely', duration: 213.2 }], 213.0), '4cOdK2wGLETKBW3PvgPWqT');
   assert.equal(lyricsCacheKey(new URL('https://x/lyrics?spotify=4cOdK2wGLETKBW3PvgPWqT')), 'https://relay.cache/lyrics/s/4cOdK2wGLETKBW3PvgPWqT');
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 200.0 }], 165.0, true), '4cOdK2wGLETKBW3PvgPWqT');
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 400.0 }], 165.0, true), null);
+  const { pickSearchMatch, primaryArtist } = await import('./lyrics.js');
+  assert.deepEqual(pickSearchMatch([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 200.0 }], 165.0, true), { id: '4cOdK2wGLETKBW3PvgPWqT', duration: 200.0 });
+  assert.equal(primaryArtist('MORGENSHTERN, Kizaru & Big Baby Tape'), 'MORGENSHTERN');
+  assert.notEqual(lyricsCacheKey(new URL('https://x/lyrics?title=a&duration=100&tempo=1')), lyricsCacheKey(new URL('https://x/lyrics?title=a&duration=100')));
   const off = await worker.fetch(new Request('https://x/lyrics?spotify=4cOdK2wGLETKBW3PvgPWqT'), {}, { waitUntil() {} });
   assert.equal(off.status, 503);
   const realFetch = globalThis.fetch;

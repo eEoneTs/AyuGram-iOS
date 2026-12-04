@@ -30,23 +30,47 @@ async function spicy(env, path) {
   return { status: response.status, json, retryAfter: response.headers.get('retry-after') };
 }
 
-export function pickSearchResult(results, duration) {
+export function pickSearchMatch(results, duration, tempo) {
   if (!Array.isArray(results)) {
     return null;
   }
-  for (const result of results) {
-    if (!result || typeof result.id !== 'string' || !SPOTIFY_ID.test(result.id)) {
-      continue;
-    }
+  const valid = results.filter((result) => result && typeof result.id === 'string' && SPOTIFY_ID.test(result.id));
+  for (const result of valid) {
     const near = !(duration > 0) || !(result.duration > 0) || Math.abs(result.duration - duration) <= 3.0;
     if (result.tier === 'exact' && near) {
-      return result.id;
+      return { id: result.id, duration: result.duration > 0 ? result.duration : null };
     }
     if (result.tier === 'likely' && duration > 0 && result.duration > 0 && Math.abs(result.duration - duration) <= 1.5) {
-      return result.id;
+      return { id: result.id, duration: result.duration };
+    }
+  }
+  if (tempo && duration > 0) {
+    for (const result of valid) {
+      if ((result.tier === 'exact' || result.tier === 'likely') && result.duration > 0) {
+        const ratio = duration / result.duration;
+        if (ratio >= 0.62 && ratio <= 1.6) {
+          return { id: result.id, duration: result.duration };
+        }
+      }
     }
   }
   return null;
+}
+
+export function pickSearchResult(results, duration, tempo) {
+  const match = pickSearchMatch(results, duration, tempo);
+  return match ? match.id : null;
+}
+
+export function primaryArtist(value) {
+  let result = clean(value, 200);
+  for (const separator of [',', ' & ', ' x ', ' X ', ' feat', ' ft.', ' ft ', ';', '/']) {
+    const index = result.indexOf(separator);
+    if (index > 0) {
+      result = result.slice(0, index);
+    }
+  }
+  return result.trim();
 }
 
 export function lyricsCacheKey(url) {
@@ -57,7 +81,8 @@ export function lyricsCacheKey(url) {
   const title = clean(url.searchParams.get('title'), 200).toLowerCase();
   const artist = clean(url.searchParams.get('artist'), 200).toLowerCase();
   const duration = Math.round(Number(url.searchParams.get('duration')) || 0);
-  return 'https://relay.cache/lyrics/q/' + encodeURIComponent(title) + '/' + encodeURIComponent(artist) + '/' + duration;
+  const tempo = url.searchParams.get('tempo') === '1' ? '/t' : '';
+  return 'https://relay.cache/lyrics/q2/' + encodeURIComponent(title) + '/' + encodeURIComponent(artist) + '/' + duration + tempo;
 }
 
 async function resolve(env, url) {
@@ -74,25 +99,52 @@ async function resolve(env, url) {
   }
   const artist = clean(url.searchParams.get('artist'), 200);
   const duration = Number(url.searchParams.get('duration')) || 0;
-  const query = new URLSearchParams({ title });
-  if (artist) {
-    query.set('artist', artist);
+  const tempo = url.searchParams.get('tempo') === '1';
+  const variants = [];
+  const seen = new Set();
+  const add = (variantArtist, withDuration) => {
+    const key = variantArtist + '|' + withDuration;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    variants.push({ artist: variantArtist, withDuration });
+  };
+  add(artist, !tempo);
+  const primary = primaryArtist(artist);
+  if (primary && primary !== artist) {
+    add(primary, !tempo);
   }
-  if (duration > 0) {
-    query.set('duration', duration.toFixed(3));
+  if (!tempo && duration > 0) {
+    add(artist, false);
   }
-  const search = await spicy(env, '/v1/tracks/search?' + query.toString());
-  if (search.status === 429 || search.status >= 500) {
+  add('', !tempo);
+  let unavailable = false;
+  for (const variant of variants) {
+    const query = new URLSearchParams({ title });
+    if (variant.artist) {
+      query.set('artist', variant.artist);
+    }
+    if (variant.withDuration && duration > 0) {
+      query.set('duration', duration.toFixed(3));
+    }
+    const search = await spicy(env, '/v1/tracks/search?' + query.toString());
+    if (search.status === 429 || search.status >= 500) {
+      unavailable = true;
+      continue;
+    }
+    const match = pickSearchMatch(search.json && search.json.Body ? search.json.Body.results : null, duration, tempo);
+    if (match) {
+      return fetchLyrics(env, match.id, match.duration);
+    }
+  }
+  if (unavailable) {
     return answer(503, { error: 'unavailable' }, 0);
   }
-  const id = pickSearchResult(search.json && search.json.Body ? search.json.Body.results : null, duration);
-  if (!id) {
-    return answer(404, { error: 'not_found' }, MISS_TTL);
-  }
-  return fetchLyrics(env, id);
+  return answer(404, { error: 'not_found' }, MISS_TTL);
 }
 
-async function fetchLyrics(env, id) {
+async function fetchLyrics(env, id, trackDuration) {
   const result = await spicy(env, '/v1/lyrics/' + encodeURIComponent(id));
   if (result.status === 404) {
     return answer(404, { error: 'not_found' }, MISS_TTL);
@@ -100,7 +152,11 @@ async function fetchLyrics(env, id) {
   if (result.status !== 200 || !result.json || !result.json.Body) {
     return answer(503, { error: 'unavailable' }, 0);
   }
-  return answer(200, { Body: result.json.Body }, HIT_TTL);
+  const body = { Body: result.json.Body };
+  if (trackDuration > 0) {
+    body.Duration = trackDuration;
+  }
+  return answer(200, body, HIT_TTL);
 }
 
 export async function handleLyrics(request, env, url, ctx) {

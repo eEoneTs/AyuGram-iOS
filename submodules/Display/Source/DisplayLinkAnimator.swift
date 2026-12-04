@@ -114,6 +114,12 @@ public final class SharedDisplayLinkDriver {
             self.isInForeground = false
             self.update()
         })
+        let _ = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.requestUpdate()
+        })
+        let _ = NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: { [weak self] _ in
+            self?.requestUpdate()
+        })
         
         if Bundle.main.bundlePath.hasSuffix(".appex") {
             self.isInForeground = true
@@ -166,28 +172,32 @@ public final class SharedDisplayLinkDriver {
                 displayLink.add(to: .main, forMode: .common)
             }
             if #available(iOS 15.0, *) {
-                let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
-                if maxFps > 61.0 {
-                    var frameRateRange: CAFrameRateRange
-                    switch maxFramesPerSecond {
-                    case let .fps(fps):
-                        if fps > 60 {
-                            frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
-                        } else {
-                            frameRateRange = .default
-                        }
-                    case .max:
-                        frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
-                    }
-                    
-                    if isIpad {
-                        frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
-                    }
-                    
-                    if displayLink.preferredFrameRateRange != frameRateRange {
-                        displayLink.preferredFrameRateRange = frameRateRange
-                        print("SharedDisplayLinkDriver: switch to \(frameRateRange)")
-                    }
+                let screenMaxFps = UIScreen.main.maximumFramesPerSecond
+                let budgetMaxFps = AyuGramThermalBudget.maxFramesPerSecond
+                let requestedFps: Int
+                switch maxFramesPerSecond {
+                case let .fps(fps):
+                    requestedFps = min(fps, budgetMaxFps)
+                case .max:
+                    requestedFps = min(screenMaxFps, budgetMaxFps)
+                }
+                let effectiveFps: Int
+                if isIpad && budgetMaxFps >= 120 && screenMaxFps > 61 {
+                    effectiveFps = 120
+                } else {
+                    effectiveFps = max(15, min(screenMaxFps, requestedFps))
+                }
+                let frameRateRange: CAFrameRateRange
+                if effectiveFps > 60 {
+                    frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+                } else if effectiveFps > 30 {
+                    frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
+                } else {
+                    let target = Float(effectiveFps)
+                    frameRateRange = CAFrameRateRange(minimum: min(20.0, target), maximum: target, preferred: target)
+                }
+                if displayLink.preferredFrameRateRange != frameRateRange {
+                    displayLink.preferredFrameRateRange = frameRateRange
                 }
             }
             displayLink.isPaused = false
@@ -216,19 +226,21 @@ public final class SharedDisplayLinkDriver {
                 if !link.isPaused {
                     var itemDuration = duration
                     
+                    let budgetMaxFps = AyuGramThermalBudget.maxFramesPerSecond
+                    let effectiveLimit: Int?
                     switch request.framesPerSecond {
                     case let .fps(value):
-                        let secondsPerFrame = 1.0 / CGFloat(value)
+                        effectiveLimit = min(value, budgetMaxFps)
+                    case .max:
+                        effectiveLimit = budgetMaxFps < 120 ? budgetMaxFps : nil
+                    }
+                    if let value = effectiveLimit {
+                        let secondsPerFrame = 1.0 / CGFloat(max(1, value))
                         itemDuration = secondsPerFrame
                         request.lastDuration += duration
-                        if request.lastDuration >= secondsPerFrame * 0.95 {
-                            //print("item \(link) accepting cycle: \(request.lastDuration - duration) + \(duration) = \(request.lastDuration) >= \(secondsPerFrame)")
-                        } else {
-                            //print("item \(link) skipping cycle: \(request.lastDuration - duration) + \(duration) < \(secondsPerFrame)")
+                        if request.lastDuration < secondsPerFrame * 0.95 {
                             continue loop
                         }
-                    case .max:
-                        break
                     }
                     
                     request.lastDuration = 0.0

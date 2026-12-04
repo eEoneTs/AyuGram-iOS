@@ -658,7 +658,7 @@ public final class AyuGramProfileBubblesView: UIView {
     }
 
     private var shouldRun: Bool {
-        guard self.isActive, self.window != nil, !self.isHidden, AyuGramProfileBubblesView.motionAllowed, UIApplication.shared.applicationState != .background else {
+        guard self.isActive, self.window != nil, !self.isHidden, self.alpha > 0.01, AyuGramThermalBudget.tier != .critical, AyuGramProfileBubblesView.motionAllowed, UIApplication.shared.applicationState != .background else {
             return false
         }
         guard let layout = self.currentLayout, layout.collapseFraction < 0.62 || self.draggedBubble != nil else {
@@ -671,8 +671,7 @@ public final class AyuGramProfileBubblesView: UIView {
     }
 
     private static var heatStopsMotion: Bool {
-        let info = ProcessInfo.processInfo
-        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        return !AyuGramThermalBudget.allowsDecorativeMotion
     }
 
     private var isSettled: Bool {
@@ -707,7 +706,7 @@ public final class AyuGramProfileBubblesView: UIView {
     }
 
     private func updateRunning() {
-        let framesPerSecond = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
+        let framesPerSecond = AyuGramThermalBudget.tier == .nominal ? 60 : 30
         if self.shouldRun {
             if let link = self.link, self.linkFramesPerSecond == framesPerSecond {
                 if link.isPaused {
@@ -817,14 +816,15 @@ public final class AyuGramProfileBubblesView: UIView {
             self.levelFast = 0.0
             self.levelSlow = 0.0
         }
-        if isPlaying && !self.isObservingLevel {
+        let wantsAudioLevel = isPlaying && !AyuGramProfileBubblesView.heatStopsMotion
+        if wantsAudioLevel && !self.isObservingLevel {
             self.isObservingLevel = true
             self.lastLevelTime = 0.0
             self.musicLevelDisposable.set((self.context.sharedContext.mediaManager.ayuMusicAudioLevel
             |> deliverOnMainQueue).startStrict(next: { [weak self] level in
                 self?.handleAudioLevel(level)
             }))
-        } else if !isPlaying && self.isObservingLevel {
+        } else if !wantsAudioLevel && self.isObservingLevel {
             self.isObservingLevel = false
             self.musicLevelDisposable.set(nil)
         }

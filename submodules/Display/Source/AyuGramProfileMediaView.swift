@@ -98,6 +98,7 @@ public final class AyuGramProfileMediaView: UIView {
             UIApplication.didBecomeActiveNotification,
             UIApplication.didEnterBackgroundNotification,
             Notification.Name.NSProcessInfoPowerStateDidChange,
+            ProcessInfo.thermalStateDidChangeNotification,
             UIAccessibility.reduceMotionStatusDidChangeNotification
         ]
         for name in names {
@@ -271,7 +272,8 @@ public final class AyuGramProfileMediaView: UIView {
     }
 
     private func updatePlayback() {
-        let playing = self.isVideo && self.isActive && self.window != nil && !self.isHidden && UIApplication.shared.applicationState == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UIAccessibility.isReduceMotionEnabled
+        let thermalOk = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+        let playing = self.isVideo && self.isActive && self.window != nil && !self.isHidden && self.alpha > 0.01 && UIApplication.shared.applicationState == .active && thermalOk && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UIAccessibility.isReduceMotionEnabled
         if playing {
             self.renderer?.start()
         } else {

@@ -44,26 +44,40 @@ final class AyuGramSilentVideoRenderer {
     private var loopHasFrames = false
     private var notifiedFirstFrame = false
     private var wantsPlayback = false
-    private var gateObserver: NSObjectProtocol?
+    private var trackFrameInterval: Double = 1.0 / 30.0
+    private var observers: [NSObjectProtocol] = []
+
+    private static var isBlockedByPower: Bool {
+        let info = ProcessInfo.processInfo
+        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
 
     init(url: URL) {
         self.asset = AVURLAsset(url: url)
         self.layer.videoGravity = .resizeAspectFill
-        self.gateObserver = NotificationCenter.default.addObserver(forName: AyuGramSilentVideoGate.didChange, object: nil, queue: .main, using: { [weak self] _ in
-            guard let self, self.wantsPlayback else {
-                return
-            }
-            if AyuGramSilentVideoGate.isSuspended() {
-                self.stopDecoding()
-            } else {
-                self.startDecoding()
-            }
-        })
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            AyuGramSilentVideoGate.didChange,
+            ProcessInfo.thermalStateDidChangeNotification,
+            Notification.Name.NSProcessInfoPowerStateDidChange
+        ]
+        for name in names {
+            self.observers.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self, self.wantsPlayback else {
+                    return
+                }
+                if AyuGramSilentVideoGate.isSuspended() || AyuGramSilentVideoRenderer.isBlockedByPower {
+                    self.stopDecoding()
+                } else {
+                    self.startDecoding()
+                }
+            }))
+        }
     }
 
     deinit {
-        if let gateObserver = self.gateObserver {
-            NotificationCenter.default.removeObserver(gateObserver)
+        for observer in self.observers {
+            NotificationCenter.default.removeObserver(observer)
         }
         self.timer?.cancel()
         self.reader?.cancelReading()
@@ -71,7 +85,7 @@ final class AyuGramSilentVideoRenderer {
 
     func start() {
         self.wantsPlayback = true
-        if AyuGramSilentVideoGate.isSuspended() {
+        if AyuGramSilentVideoGate.isSuspended() || AyuGramSilentVideoRenderer.isBlockedByPower {
             return
         }
         self.startDecoding()
@@ -90,7 +104,7 @@ final class AyuGramSilentVideoRenderer {
             guard let self, self.timer == nil else { return }
             guard self.restartLoop() else { return }
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
-            timer.schedule(deadline: .now(), repeating: 1.0 / 60.0, leeway: .milliseconds(2))
+            timer.schedule(deadline: .now(), repeating: self.trackFrameInterval, leeway: .milliseconds(8))
             timer.setEventHandler { [weak self] in
                 self?.tick()
             }
@@ -121,6 +135,9 @@ final class AyuGramSilentVideoRenderer {
         guard let track = self.asset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: self.asset) else {
             return false
         }
+        let nominal = Double(track.nominalFrameRate)
+        let cappedFps = nominal > 1.0 ? min(30.0, max(15.0, nominal)) : 30.0
+        self.trackFrameInterval = 1.0 / cappedFps
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: NSNumber(value: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange),
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()
@@ -201,7 +218,7 @@ final class AyuGramSilentVideoRenderer {
             if self.layer.status == .failed {
                 self.layer.flush()
             }
-            guard self.layer.isReadyForMoreMediaData else { return }
+            guard !self.layer.isHidden, self.layer.opacity > 0.01, self.layer.superlayer != nil, self.layer.isReadyForMoreMediaData else { return }
             self.layer.enqueue(sample)
             if !self.notifiedFirstFrame {
                 self.notifiedFirstFrame = true

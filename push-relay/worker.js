@@ -14,6 +14,7 @@ import { handleBot } from './bot.js';
 import { handleProfile } from './profile.js';
 import { handleMarket, isMarketRequest, marketSweep } from './market.js';
 import { handleLinks } from './links.js';
+import { handleLyrics } from './lyrics.js';
 
 export { Stats } from './stats.js';
 export { Profiles } from './profile.js';
@@ -47,7 +48,7 @@ function allowRequest(request, pathname) {
     return true;
   }
 
-  const route = pathname === '/ai/guide' ? { key: 'guide', capacity: 20, refillPerSecond: 1 } : pathname.startsWith('/test/') ? { key: 'test', capacity: 2, refillPerSecond: 0.1 } : pathname.startsWith('/links/') ? { key: 'links', capacity: 60, refillPerSecond: 1 } : null;
+  const route = pathname === '/ai/guide' ? { key: 'guide', capacity: 20, refillPerSecond: 1 } : pathname.startsWith('/test/') ? { key: 'test', capacity: 2, refillPerSecond: 0.1 } : pathname.startsWith('/links/') ? { key: 'links', capacity: 60, refillPerSecond: 1 } : pathname === '/lyrics' ? { key: 'lyrics', capacity: 30, refillPerSecond: 0.5 } : null;
   if (!route) {
     return true;
   }
@@ -1375,6 +1376,9 @@ export default {
     }
     if (request.method === 'POST' && url.pathname === '/ai/transcribe') {
       return handleTranscription(request, env);
+    }
+    if (url.pathname === '/lyrics') {
+      return handleLyrics(request, env, url, ctx);
     }
     if (url.pathname === '/tg/hook') {
       return handleBot(request, env, ctx);

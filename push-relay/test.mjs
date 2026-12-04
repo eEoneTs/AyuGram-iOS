@@ -1940,3 +1940,33 @@ async function testRepoBlock() {
   }
   console.log('push relay: the owner blocks every build of a fork by repository with an own reason');
 }
+
+{
+  const { pickSearchResult, lyricsCacheKey } = await import('./lyrics.js');
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 213.5 }], 213.0), '4cOdK2wGLETKBW3PvgPWqT');
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'version', duration: 213.5 }], 213.0), null);
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 300.0 }], 213.0), null);
+  assert.equal(pickSearchResult([{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'likely', duration: 213.2 }], 213.0), '4cOdK2wGLETKBW3PvgPWqT');
+  assert.equal(lyricsCacheKey(new URL('https://x/lyrics?spotify=4cOdK2wGLETKBW3PvgPWqT')), 'https://relay.cache/lyrics/s/4cOdK2wGLETKBW3PvgPWqT');
+  const off = await worker.fetch(new Request('https://x/lyrics?spotify=4cOdK2wGLETKBW3PvgPWqT'), {}, { waitUntil() {} });
+  assert.equal(off.status, 503);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const target = String(input);
+    if (target.includes('/v1/tracks/search')) {
+      return new Response(JSON.stringify({ Body: { results: [{ id: '4cOdK2wGLETKBW3PvgPWqT', tier: 'exact', duration: 213.5 }] } }), { status: 200 });
+    }
+    if (target.includes('/v1/lyrics/4cOdK2wGLETKBW3PvgPWqT')) {
+      return new Response(JSON.stringify({ Body: { Type: 'Line', Content: [], source: 'spotify', id: '4cOdK2wGLETKBW3PvgPWqT', ids: { spotify: '4cOdK2wGLETKBW3PvgPWqT' } } }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  try {
+    const found = await worker.fetch(new Request('https://x/lyrics?title=Never%20Gonna&artist=Rick&duration=213'), { SPICY_LYRICS_SECRET_KEY: 'k' }, { waitUntil() {} });
+    assert.equal(found.status, 200);
+    assert.equal((await found.json()).Body.source, 'spotify');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  console.log('lyrics ok');
+}

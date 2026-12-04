@@ -49,17 +49,8 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Version must look like 13.0"; exit 1; }
           TAG="build-$BUILD"
           ASSETS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          for VARIANT in standard custom; do
-            NAME="AyuGram-$VARIANT-$BUILD.ipa"
-            if ! grep -qx "$NAME" <<<"$ASSETS"; then
-              # Builds before 18 attached the IPAs without the build number.
-              grep -qx "AyuGram-$VARIANT.ipa" <<<"$ASSETS" || { echo "::error::$TAG has no $NAME"; exit 1; }
-              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "AyuGram-$VARIANT.ipa" --output "$NAME"
-              gh release upload "$TAG" "$NAME" --repo "$GITHUB_REPOSITORY" --clobber
-              gh release delete-asset "$TAG" "AyuGram-$VARIANT.ipa" --repo "$GITHUB_REPOSITORY" --yes
-              rm -f "$NAME"
-            fi
-          done
+          NAME="AyuGram-custom-$BUILD.ipa"
+          grep -qx "$NAME" <<<"$ASSETS" || { echo "::error::$TAG has no $NAME"; exit 1; }
           python3 - <<'PY'
           import json, os
           base = 'https://github.com/%s/releases/download/build-%s/' % (os.environ['GITHUB_REPOSITORY'], os.environ['BUILD'])
@@ -67,7 +58,7 @@ jobs:
               'build': int(os.environ['BUILD']),
               'version': '%s (%s)' % (os.environ['VERSION'], os.environ['BUILD']),
               'url': 'https://t.me/ayugramiosupdates',
-              'ipa': {variant: base + 'AyuGram-%s-%s.ipa' % (variant, os.environ['BUILD']) for variant in ('standard', 'custom')},
+              'ipa': {variant: base + 'AyuGram-custom-%s.ipa' % os.environ['BUILD'] for variant in ('standard', 'custom')},
           }
           # The block list for scam copies is edited by hand and survives publishing.
           if os.path.exists('update.json'):
@@ -147,7 +138,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
-          gh release download "build-$BUILD" --repo "$GITHUB_REPOSITORY" --pattern "AyuGram-*-$BUILD.ipa" --dir ipa
+          gh release download "build-$BUILD" --repo "$GITHUB_REPOSITORY" --pattern "AyuGram-custom-$BUILD.ipa" --dir ipa
           mkdir -p bot-data bot-temp
           bot-api/bin/telegram-bot-api --api-id="$API_ID" --api-hash="$API_HASH" --local \
             --http-port=8081 --dir="$PWD/bot-data" --temp-dir="$PWD/bot-temp" &
@@ -162,8 +153,7 @@ jobs:
           RELEASE="https://github.com/$GITHUB_REPOSITORY/releases/tag/build-$BUILD"
           TEXT="AyuGram $VERSION ($BUILD)"
           [ -n "$NOTES" ] && TEXT="$TEXT"$'\n\n'"$NOTES"
-          TEXT="$TEXT"$'\n\nStandard — обычный AyuGram, Custom — с кастомным оформлением.'
-          HTML="$(python3 -c 'import html,sys; v,b,n=sys.argv[1:4]; q="<blockquote expandable>"+html.escape(n.strip())+"</blockquote>\n\n" if n.strip() else ""; print(html.escape("AyuGram %s (%s)" % (v,b))+"\n\n"+q+"Standard — обычный AyuGram, Custom — с кастомным оформлением.")' "$VERSION" "$BUILD" "$NOTES")"
+          HTML="$(python3 -c 'import html,sys; v,b,n=sys.argv[1:4]; q="<blockquote expandable>"+html.escape(n.strip())+"</blockquote>\n\n" if n.strip() else ""; print(html.escape("AyuGram %s (%s)" % (v,b))+"\n\n"+q.rstrip("\n"))' "$VERSION" "$BUILD" "$NOTES")"
           # The text sits under the files with the release link at the very bottom. A caption
           # holds 1024 characters; longer notes go in a message of their own above the files.
           MODE=""
@@ -178,12 +168,13 @@ jobs:
             check "$SENT"
             CAPTION="$RELEASE"
           fi
-          MEDIA="$(jq -cn --arg caption "$CAPTION" --arg mode "$MODE" '[{type: "document", media: "attach://standard"}, ({type: "document", media: "attach://custom", caption: $caption} + (if $mode == "" then {} else {parse_mode: $mode} end))]')"
           # --form-string: the notes may contain ';' or start with '@', which -F would interpret.
-          POSTED="$(curl -sS "$API/sendMediaGroup" --form-string "chat_id=$CHANNEL" --form-string "media=$MEDIA" \
-            -F "standard=@ipa/AyuGram-standard-$BUILD.ipa" -F "custom=@ipa/AyuGram-custom-$BUILD.ipa")"
+          EXTRA=()
+          [ -n "$MODE" ] && EXTRA=(--form-string "parse_mode=$MODE")
+          POSTED="$(curl -sS "$API/sendDocument" --form-string "chat_id=$CHANNEL" --form-string "caption=$CAPTION" \
+            "${EXTRA[@]}" -F "document=@ipa/AyuGram-custom-$BUILD.ipa")"
           check "$POSTED"
-          CUSTOM_ID="$(jq -r '.result[1].message_id // empty' <<<"$POSTED")"
+          CUSTOM_ID="$(jq -r '.result.message_id // empty' <<<"$POSTED")"
           if [[ "$CUSTOM_ID" =~ ^[0-9]+$ ]]; then
             FILE="$(gh api "repos/$GITHUB_REPOSITORY/contents/update.json?ref=standard")"
             SHA="$(jq -r .sha <<<"$FILE")"

@@ -6,8 +6,8 @@ on:
       variant:
         description: 'Versions to build (Standard from the selected branch, Custom from its custom branch)'
         type: choice
-        options: [both, standard, custom]
-        default: both
+        options: [custom, both, standard]
+        default: custom
       configuration:
         description: 'Device build configuration'
         type: choice

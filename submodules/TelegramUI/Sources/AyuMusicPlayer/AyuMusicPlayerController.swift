@@ -217,6 +217,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private var savedIds: Set<Int64>?
     private var artworkGeneration = 0
     private var hasRemoteArtwork = false
+    private var lyricsAvailable = false
     private var rateBeforeSeek: AudioPlaybackRate?
     private var seekTimer: SwiftSignalKit.Timer?
 
@@ -289,6 +290,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         view.addSubview(self.rootView)
         self.rootView.clipsToBounds = true
         self.rootView.backgroundColor = .black
+        self.rootView.layer.cornerCurve = .continuous
+        self.rootView.transform = CGAffineTransform(translationX: 0.0, y: max(UIScreen.main.bounds.height, UIScreen.main.bounds.width) + 40.0)
         self.rootView.addSubview(self.background)
 
         self.grabber.backgroundColor = UIColor(white: 1.0, alpha: 0.4)
@@ -719,8 +722,12 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     }
 
     private func updateLyricsAvailability(_ lyrics: AyuLyrics?) {
-        let available = lyrics.map { !$0.lines.isEmpty } ?? false
-        self.lyricsButton.imageView.alpha = available || self.mode == .lyrics ? 1.0 : 0.45
+        self.lyricsAvailable = lyrics.map { !$0.lines.isEmpty } ?? false
+        self.refreshLyricsButton()
+    }
+
+    private func refreshLyricsButton() {
+        self.lyricsButton.imageView.alpha = self.lyricsAvailable || self.mode == .lyrics ? 1.0 : 0.45
     }
 
     private func applyMatch(_ match: AyuTrackMatch?, generation: Int) {
@@ -992,7 +999,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.lyricsButton.isOn = self.mode == .lyrics
         self.queueButton.isOn = self.mode == .queue
         self.lyricsButton.setSymbol(self.mode == .lyrics ? "quote.bubble.fill" : "quote.bubble", animated: false)
-        self.updateLyricsAvailability(nil)
+        self.refreshLyricsButton()
     }
 
     private func registerInteraction() {
@@ -1299,9 +1306,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private func applyLayout(_ layout: ContainerViewLayout) {
         let size = layout.size
         let m = self.metrics(layout)
-        if !self.isDismissing && self.rootView.transform.isIdentity {
-            self.rootView.frame = CGRect(origin: CGPoint(), size: size)
-        }
+        self.rootView.bounds = CGRect(origin: CGPoint(), size: size)
+        self.rootView.center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
         self.rootView.layer.cornerRadius = layout.deviceMetrics.screenCornerRadius
         self.background.frame = CGRect(origin: CGPoint(), size: size)
         self.grabber.frame = CGRect(x: floor((size.width - 36.0) / 2.0), y: m.topInset + 4.0, width: 36.0, height: 5.0)
@@ -1428,8 +1434,6 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     }
 
     private func animateIn() {
-        let height = self.rootView.bounds.height
-        self.rootView.transform = CGAffineTransform(translationX: 0.0, y: height)
         UIView.animate(withDuration: 0.5, delay: 0.0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
             self.rootView.transform = .identity
         })

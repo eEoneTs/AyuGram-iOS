@@ -142,7 +142,7 @@ public final class AyuGramWallpaperEffectsController {
         }
 
         let grain = min(1.0, max(0.0, settings.activeGradientGrain))
-        if grain > 0.001, hasGradient, let hostView = self.hostView, let gradientView = self.gradientView, gradientView.superview === hostView, let tile = AyuGramWallpaperEffectsController.grainTile() {
+        if grain > 0.001, AyuGramEffectsRuntime.overlayEffectsAllowed, hasGradient, let hostView = self.hostView, let gradientView = self.gradientView, gradientView.superview === hostView, let tile = AyuGramWallpaperEffectsController.grainTile() {
             let grainLayer: SimpleLayer
             if let current = self.grainLayer {
                 grainLayer = current
@@ -221,6 +221,8 @@ public final class AyuGramWallpaperEffectsController {
         let normalizedY = max(-1.0, min(1.0, vector.y / fullTilt))
         let offset = CGPoint(x: -normalizedX * amount, y: -normalizedY * amount)
 
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         let scale = 1.0 + 2.0 * amount / min(size.width, size.height)
         let backgroundTransform = CATransform3DConcat(CATransform3DMakeScale(scale, scale, 1.0), CATransform3DMakeTranslation(offset.x, offset.y, 0.0))
         gradientView.layer.sublayerTransform = backgroundTransform
@@ -244,6 +246,7 @@ public final class AyuGramWallpaperEffectsController {
             let relative = AyuGramWallpaperEffectsController.auroraDepth - 1.0
             auroraView.layer.sublayerTransform = CATransform3DMakeTranslation(offset.x * relative, offset.y * relative, 0.0)
         }
+        CATransaction.commit()
 
         self.isParallaxApplied = true
     }

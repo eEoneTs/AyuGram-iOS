@@ -42,7 +42,7 @@ final class AyuGramDeviceTilt {
         guard self.manager.isDeviceMotionAvailable, !self.manager.isDeviceMotionActive else {
             return
         }
-        self.manager.deviceMotionUpdateInterval = 1.0 / 60.0
+        self.manager.deviceMotionUpdateInterval = 1.0 / 30.0
         self.manager.startDeviceMotionUpdates(to: .main, withHandler: { [weak self] motion, _ in
             guard let self, let motion else {
                 return

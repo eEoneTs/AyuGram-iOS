@@ -88,8 +88,24 @@ final class ProfileClubLightView: UIView {
             }
         }
 
+        override var isHidden: Bool {
+            didSet {
+                if oldValue && !self.isHidden {
+                    self.setNeedsUpdate()
+                }
+            }
+        }
+
+        override var opacity: Float {
+            didSet {
+                if oldValue <= 0.01 && self.opacity > 0.01 {
+                    self.setNeedsUpdate()
+                }
+            }
+        }
+
         func update(context: MetalEngineSubjectContext) {
-            guard let params = self.params else {
+            guard let params = self.params, !self.isHidden, self.superlayer != nil, AyuGramThermalBudget.allowsMetalEffects else {
                 return
             }
             let scale = self.contentsScale
@@ -98,7 +114,7 @@ final class ProfileClubLightView: UIView {
                 return
             }
             let drops = self.drops
-            context.renderToLayer(spec: RenderLayerSpec(size: renderSize, prefersDedicatedSurface: true), state: RenderState.self, layer: self, commands: { encoder, placement in
+            context.renderToLayer(spec: RenderLayerSpec(size: renderSize, prefersDedicatedSurface: false), state: RenderState.self, layer: self, commands: { encoder, placement in
                 let effectiveRect = placement.effectiveRect
                 var rect = SIMD4<Float>(Float(effectiveRect.minX), Float(effectiveRect.minY), Float(effectiveRect.width), Float(effectiveRect.height))
                 encoder.setVertexBytes(&rect, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
@@ -123,7 +139,7 @@ final class ProfileClubLightView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.isUserInteractionEnabled = false
-        self.clubLayer.contentsScale = UIScreenScale
+        self.clubLayer.contentsScale = 1.0
         self.clubLayer.isHidden = true
         self.layer.addSublayer(self.clubLayer)
     }
@@ -140,7 +156,7 @@ final class ProfileClubLightView: UIView {
             CATransaction.commit()
         }
         // No club, no layer: a full-screen pass for nothing would cost every frame (`Club.swift:20-26`).
-        guard parameters.club > 0.001 else {
+        guard parameters.club > 0.001, self.window != nil, !self.isHidden, self.alpha > 0.01, AyuGramThermalBudget.allowsMetalEffects else {
             self.clubLayer.isHidden = true
             return
         }
@@ -152,7 +168,7 @@ final class ProfileClubLightView: UIView {
         self.clubLayer.drops = parameters.drops.isEmpty ? [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] : parameters.drops
         self.clubLayer.params = ClubLayer.ShaderParams(
             avatar: SIMD4<Float>(Float(parameters.avatarCenter.x), Float(parameters.avatarCenter.y), Float(parameters.avatarRadius), Float(parameters.club)),
-            music: SIMD4<Float>(Float(parameters.beat), Float(parameters.bass), Float(UIScreenScale), 0.0),
+            music: SIMD4<Float>(Float(parameters.beat), Float(parameters.bass), Float(self.clubLayer.contentsScale), 0.0),
             fallback: SIMD4<Float>(Float(r), Float(g), Float(b), 1.0)
         )
     }

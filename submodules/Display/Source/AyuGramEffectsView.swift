@@ -155,10 +155,7 @@ private final class AyuGramSnowPile {
 
     init() {
         self.container.zPosition = 5.0
-        self.container.shadowColor = UIColor(red: 0.08, green: 0.12, blue: 0.24, alpha: 1.0).cgColor
-        self.container.shadowOpacity = 0.32
-        self.container.shadowRadius = 2.0
-        self.container.shadowOffset = CGSize(width: 0.0, height: 1.0)
+        self.container.shadowOpacity = 0.0
         self.gradient.colors = [
             UIColor(red: 0.975, green: 0.982, blue: 0.995, alpha: 1.0).cgColor,
             UIColor(red: 0.925, green: 0.94, blue: 0.965, alpha: 1.0).cgColor,
@@ -185,6 +182,9 @@ private final class AyuGramSnowPile {
             twinkle.beginTime = CACurrentMediaTime() + Double.random(in: 0.0 ... 3.0)
             twinkle.repeatCount = Float.infinity
             twinkle.isRemovedOnCompletion = false
+            if #available(iOS 15.0, *) {
+                twinkle.preferredFrameRateRange = CAFrameRateRange(minimum: 10.0, maximum: 20.0, preferred: 15.0)
+            }
             sparkle.add(twinkle, forKey: "twinkle")
             self.detailLayer.addSublayer(sparkle)
             self.sparkles.append((sparkle, CGFloat.random(in: 0.15 ... 0.85)))
@@ -238,7 +238,7 @@ public final class AyuGramEffectsView: UIView {
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped(_:))))
 
         let center = NotificationCenter.default
-        for name in [AyuGramAppearance.didChange, Notification.Name.NSProcessInfoPowerStateDidChange, UIAccessibility.reduceMotionStatusDidChangeNotification] {
+        for name in [AyuGramAppearance.didChange, Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification, UIAccessibility.reduceMotionStatusDidChangeNotification] {
             self.observers.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
                 self?.reload()
             }))
@@ -330,7 +330,7 @@ public final class AyuGramEffectsView: UIView {
     }
 
     private var isPaused: Bool {
-        return self.inBackground || UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
+        return self.inBackground || self.alpha <= 0.01 || UIAccessibility.isReduceMotionEnabled || !AyuGramThermalBudget.allowsDecorativeMotion
     }
 
     private var previewKind: Int32?
@@ -367,7 +367,8 @@ public final class AyuGramEffectsView: UIView {
         self.snowSettles = state.kind == 0 || state.kind == 1 || second == 0 || second == 1
 
         if self.showsParticles {
-            let count = AyuGramEffectsView.flakeCount(kind: state.kind, amount: state.amount)
+            let rawCount = AyuGramEffectsView.flakeCount(kind: state.kind, amount: state.amount)
+            let count = AyuGramThermalBudget.tier == .fair ? max(3, rawCount / 2) : rawCount
             if state.kind != self.currentKind || second != self.currentSecond || count != self.currentCount || state.size != self.currentSize {
                 self.currentSize = state.size
                 self.rebuildFlakes(kind: state.kind, second: second, count: count, size: size)
@@ -394,9 +395,14 @@ public final class AyuGramEffectsView: UIView {
         let running = self.showsParticles || self.showsPiles || !self.chunks.isEmpty
         self.isHidden = !running
         if running && active {
-            if self.displayLink == nil {
+            let range = AyuGramThermalBudget.tier == .fair ? CAFrameRateRange(minimum: 20.0, maximum: 30.0, preferred: 30.0) : CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
+            if let link = self.displayLink {
+                if link.preferredFrameRateRange != range {
+                    link.preferredFrameRateRange = range
+                }
+            } else {
                 let link = CADisplayLink(target: AyuGramDisplayLinkTarget(view: self), selector: #selector(AyuGramDisplayLinkTarget.tick(_:)))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
+                link.preferredFrameRateRange = range
                 link.add(to: .main, forMode: .common)
                 self.displayLink = link
                 self.lastTimestamp = 0.0

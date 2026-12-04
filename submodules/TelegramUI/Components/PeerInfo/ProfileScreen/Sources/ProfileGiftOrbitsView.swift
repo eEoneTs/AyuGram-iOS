@@ -187,6 +187,8 @@ public final class ProfileGiftOrbitsView {
                 for drop in self.drops.values {
                     drop.suppressesLens = !self.lensAllowedNow
                 }
+                self.backContainer.layer.allowsGroupOpacity = self.lensAllowedNow
+                self.frontContainer.layer.allowsGroupOpacity = self.lensAllowedNow
             }
         }
     }
@@ -247,8 +249,8 @@ public final class ProfileGiftOrbitsView {
         // The chat's expansion fades the containers (the pattern's fade): under the drops' lenses a fade has to apply to
         // the group, or the inherited opacity scales their displacement maps and slides what they refract (the 8d
         // wave's review, I1). Offscreen only while one fades.
-        self.backContainer.layer.allowsGroupOpacity = true
-        self.frontContainer.layer.allowsGroupOpacity = true
+        self.backContainer.layer.allowsGroupOpacity = self.lensAllowedNow
+        self.frontContainer.layer.allowsGroupOpacity = self.lensAllowedNow
         let center = NotificationCenter.default
         self.observers.append(center.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
             guard let self else {
@@ -893,6 +895,8 @@ public final class ProfileGiftOrbitsView {
             for drop in self.drops.values {
                 drop.suppressesLens = !self.lensAllowedNow
             }
+            self.backContainer.layer.allowsGroupOpacity = self.lensAllowedNow
+            self.frontContainer.layer.allowsGroupOpacity = self.lensAllowedNow
         }
         let target = self.cruiseTarget
         if target > self.orbit.cruise {
@@ -919,19 +923,18 @@ public final class ProfileGiftOrbitsView {
 
     /// Asks for frames, when the orbits may move at all (on screen, active, not drawn in or scattered).
     private func wakeTicker() {
-        guard let ticker = self.ticker, self.isPageVisible, self.isAppActive, !self.gates.isGone else {
+        guard let ticker = self.ticker, self.isPageVisible, self.isAppActive, !self.gates.isGone, !AyuGiftOrbitHeat.stopsAll else {
             return
         }
         self.isTicking = true
         ticker.wake()
     }
 
-    /// Whether the clock should keep stepping the orbits.
     private var needsFrames: Bool {
         guard self.inputs != nil, !self.gifts.isEmpty || !self.orbit.satellites.isEmpty else {
             return false
         }
-        if !self.isPageVisible || !self.isAppActive || self.gates.isGone {
+        if !self.isPageVisible || !self.isAppActive || self.gates.isGone || AyuGiftOrbitHeat.stopsAll {
             return false
         }
         if abs(self.shownFade - self.gates.shown) > 0.001 {
@@ -1130,8 +1133,9 @@ public final class ProfileGiftOrbitsView {
     /// `Glints.swift`): drops behind the avatar light at 0.55, melting ones fade.
     private func layoutLights(_ lights: [Light], inputs: Inputs) {
         // The rim: only while the photo is a circle, fading as the photo opens and the suction draws the drops in.
+        let lightsAllowed = AyuGramThermalBudget.allowsMetalEffects
         let rimAlpha = (1.0 - ProfileCurve.smooth(ProfileCurve.ramp(inputs.expand, 0.0, 0.1))) * (1.0 - self.gates.suck) * self.shownFade
-        if let avatar = inputs.avatarCircle, rimAlpha > 0.01, !lights.isEmpty {
+        if lightsAllowed, let avatar = inputs.avatarCircle, rimAlpha > 0.01, !lights.isEmpty {
             let side = (avatar.width * 1.04 + 8.0).rounded(.up)
             let origin = CGPoint(x: avatar.midX - side * 0.5, y: avatar.midY - side * 0.5)
             let frame = CGRect(origin: origin, size: CGSize(width: side, height: side))
@@ -1153,14 +1157,14 @@ public final class ProfileGiftOrbitsView {
 
         // The glints: a drop within 130 pt of a button lights its edge on its side. Made once there are lights (most
         // profiles show no gifts).
-        while !lights.isEmpty && self.glintLayers.count < inputs.glassSpots.count {
+        while lightsAllowed && !lights.isEmpty && self.glintLayers.count < inputs.glassSpots.count {
             let layer = ProfileGiftLightLayer()
             layer.contentsScale = UIScreenScale
             self.frontContainer.layer.insertSublayer(layer, above: self.rimLayer)
             self.glintLayers.append(layer)
         }
         for (index, layer) in self.glintLayers.enumerated() {
-            guard index < inputs.glassSpots.count, self.shownFade > 0.01 else {
+            guard lightsAllowed, index < inputs.glassSpots.count, self.shownFade > 0.01 else {
                 layer.isHidden = true
                 continue
             }
@@ -1320,12 +1324,14 @@ enum AyuGiftOrbitHeat {
     static let idleCruise: Double = 20.0
 
     static var limitsLens: Bool {
-        let info = ProcessInfo.processInfo
-        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.fair.rawValue
+        return !AyuGramThermalBudget.allowsBlurAndLens
     }
 
     static var stopsCruise: Bool {
-        let info = ProcessInfo.processInfo
-        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        return !AyuGramThermalBudget.allowsDecorativeMotion
+    }
+
+    static var stopsAll: Bool {
+        return AyuGramThermalBudget.tier == .critical
     }
 }

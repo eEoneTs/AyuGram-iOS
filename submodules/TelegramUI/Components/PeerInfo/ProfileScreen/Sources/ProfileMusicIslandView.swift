@@ -255,9 +255,11 @@ final class ProfileMusicIslandView: UIView, UIGestureRecognizerDelegate {
 
     /// The bars move while playing and settle back into the ▶ glyph after; a 30 Hz clock only then.
     private func updateBarsLink() {
-        let needsLink = !self.isHidden && self.window != nil && (self.isPlaying || zip(self.barHeights, [12.0, 8.0, 4.0]).contains(where: { abs($0 - $1) > 0.05 }) || self.barVelocities.contains(where: { abs($0) > 0.05 }))
+        let tier = AyuGramThermalBudget.tier
+        let needsLink = tier != .critical && !self.isHidden && self.alpha > 0.01 && self.window != nil && (self.isPlaying || zip(self.barHeights, [12.0, 8.0, 4.0]).contains(where: { abs($0 - $1) > 0.05 }) || self.barVelocities.contains(where: { abs($0) > 0.05 }))
         if needsLink && self.barsLink == nil {
-            self.barsLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(30), { [weak self] dt in
+            let fps = tier >= .serious ? 15 : 30
+            self.barsLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(fps), { [weak self] dt in
                 self?.stepBars(dt)
             })
         } else if !needsLink, let link = self.barsLink {

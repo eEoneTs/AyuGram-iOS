@@ -456,7 +456,7 @@ extension ProfilePageCore {
         }
         if designer.serverPresenceTimer == nil {
             let timer = SwiftSignalKit.Timer(timeout: 5.0, repeat: true, completion: { [weak self] in
-                guard let self, self.pageScroller.window != nil, !AyuGramRenderGate.isSuspended else {
+                guard let self, self.pageScroller.window != nil, !AyuGramRenderGate.isSuspended, UIApplication.shared.applicationState == .active, AyuGramThermalBudget.tier != .critical else {
                     return
                 }
                 self.ayuRequestServerPresence(context: context)

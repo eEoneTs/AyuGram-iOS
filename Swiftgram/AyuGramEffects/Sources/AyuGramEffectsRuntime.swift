@@ -12,7 +12,13 @@ public enum AyuGramEffectsRuntime {
     }
 
     public static var continuousEffectsAllowed: Bool {
-        return motionAllowed && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        let info = ProcessInfo.processInfo
+        return motionAllowed && !info.isLowPowerModeEnabled && info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    }
+
+    public static var overlayEffectsAllowed: Bool {
+        let info = ProcessInfo.processInfo
+        return !info.isLowPowerModeEnabled && info.thermalState == .nominal
     }
 
     public static func observe(_ handler: @escaping () -> Void) -> AyuGramEffectsObserver {
@@ -28,7 +34,8 @@ public final class AyuGramEffectsObserver {
         let names: [Notification.Name] = [
             AyuGramSettings.effectsDidChange,
             UIAccessibility.reduceMotionStatusDidChangeNotification,
-            Notification.Name.NSProcessInfoPowerStateDidChange
+            Notification.Name.NSProcessInfoPowerStateDidChange,
+            ProcessInfo.thermalStateDidChangeNotification
         ]
         for name in names {
             self.tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: { _ in

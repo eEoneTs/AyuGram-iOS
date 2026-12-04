@@ -30,10 +30,7 @@ public final class ProfileMotionDriver {
         ]
         for name in names {
             self.observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
-                guard let self, self.limitsFrameRate else {
-                    return
-                }
-                self.restartLink()
+                self?.restartLink()
             }))
         }
     }
@@ -46,10 +43,14 @@ public final class ProfileMotionDriver {
     }
 
     private var framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond {
-        guard self.limitsFrameRate else {
-            return .max
+        let tier = AyuGramThermalBudget.tier
+        if tier >= .serious {
+            return .fps(30)
         }
-        return .fps(60)
+        if self.limitsFrameRate || tier == .fair {
+            return .fps(60)
+        }
+        return .max
     }
 
     private func restartLink() {

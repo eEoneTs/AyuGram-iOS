@@ -15,6 +15,8 @@ public final class AyuGramAvatarRingNode: ASDisplayNode {
     private let gradientLayer: CAGradientLayer
     private let ringMaskLayer: CAShapeLayer
     private var observer: AyuGramEffectsObserver?
+    private var appStateObservers: [NSObjectProtocol] = []
+    private var isAppActive = UIApplication.shared.applicationState != .background
 
     private var isOnline = false
     private var lineWidth: CGFloat = 2.0
@@ -53,9 +55,24 @@ public final class AyuGramAvatarRingNode: ASDisplayNode {
             self.updateColors()
             self.updateState()
         })
+        let center = NotificationCenter.default
+        self.appStateObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.isAppActive = false
+            self?.updateRotation()
+        }))
+        self.appStateObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.isAppActive = true
+            self?.updateRotation()
+        }))
         self.applyGeometry()
         self.updateColors()
         self.updateState()
+    }
+
+    deinit {
+        for token in self.appStateObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
 
     override public func didEnterHierarchy() {
@@ -129,7 +146,7 @@ public final class AyuGramAvatarRingNode: ASDisplayNode {
         guard self.isNodeLoaded else {
             return
         }
-        let shouldRotate = !self.isHidden && self.isInHierarchyValue && AyuGramEffectsRuntime.continuousEffectsAllowed
+        let shouldRotate = !self.isHidden && self.alpha > 0.01 && self.isInHierarchyValue && self.isAppActive && AyuGramEffectsRuntime.continuousEffectsAllowed && AyuGramEffectsRuntime.overlayEffectsAllowed
         let isRotating = self.gradientLayer.animation(forKey: AyuGramAvatarRingNode.rotationKey) != nil
         if shouldRotate && !isRotating {
             let animation = CABasicAnimation(keyPath: "transform.rotation.z")
@@ -140,6 +157,9 @@ public final class AyuGramAvatarRingNode: ASDisplayNode {
             animation.timingFunction = CAMediaTimingFunction(name: .linear)
             animation.isRemovedOnCompletion = false
             animation.timeOffset = Double.random(in: 0.0 ..< AyuGramAvatarRingNode.rotationDuration)
+            if #available(iOS 15.0, *) {
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15.0, maximum: 30.0, preferred: 30.0)
+            }
             self.gradientLayer.add(animation, forKey: AyuGramAvatarRingNode.rotationKey)
         } else if !shouldRotate && isRotating {
             self.gradientLayer.removeAnimation(forKey: AyuGramAvatarRingNode.rotationKey)

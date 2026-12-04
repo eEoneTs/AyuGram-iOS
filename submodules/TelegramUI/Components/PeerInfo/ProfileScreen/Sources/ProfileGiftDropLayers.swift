@@ -165,15 +165,21 @@ final class ProfileGiftDropMetalLayer: MetalEngineSubjectLayer, MetalEngineSubje
 
     var params: ProfileGiftDropShaderParams? {
         didSet {
-            if self.params != oldValue {
+            if self.params != oldValue && !self.isHidden && self.opacity > 0.01 {
                 self.setNeedsUpdate()
             }
         }
     }
-    var stars: [Float] = [1e4, 1e4, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+    var stars: [Float] = [1e4, 1e4, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
+        didSet {
+            if self.stars != oldValue && !self.isHidden && self.opacity > 0.01 {
+                self.setNeedsUpdate()
+            }
+        }
+    }
     var icon: MTLTexture? {
         didSet {
-            if self.icon !== oldValue {
+            if self.icon !== oldValue && !self.isHidden && self.opacity > 0.01 {
                 self.setNeedsUpdate()
             }
         }
@@ -202,15 +208,33 @@ final class ProfileGiftDropMetalLayer: MetalEngineSubjectLayer, MetalEngineSubje
         }
     }
 
+    override var isHidden: Bool {
+        didSet {
+            if oldValue && !self.isHidden {
+                self.setNeedsUpdate()
+            }
+        }
+    }
+
+    override var opacity: Float {
+        didSet {
+            if oldValue <= 0.01 && self.opacity > 0.01 {
+                self.setNeedsUpdate()
+            }
+        }
+    }
+
     func update(context: MetalEngineSubjectContext) {
-        guard let params = self.params else {
+        guard let rawParams = self.params, !self.isHidden, self.opacity > 0.01, self.superlayer != nil else {
             return
         }
-        let scale = self.contentsScale
+        let scale = max(1.0, (self.contentsScale * AyuGramThermalBudget.metalScaleFactor).rounded(.toNearestOrAwayFromZero))
         let renderSize = RenderSize(width: Int(self.bounds.width * scale), height: Int(self.bounds.height * scale))
         if renderSize.width <= 0 || renderSize.height <= 0 {
             return
         }
+        var params = rawParams
+        params.geometry.w = Float(scale)
         let stars = self.stars
         let icon = self.icon ?? profileGiftEmptyTexture(device: MetalEngine.shared.device)
         let commands: (MTLRenderCommandEncoder, RenderLayerPlacement) -> Void = { encoder, placement in
@@ -233,8 +257,7 @@ final class ProfileGiftDropMetalLayer: MetalEngineSubjectLayer, MetalEngineSubje
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         }
-        // Redrawn every frame the orbits move: a surface of its own, so a frame does not load and store a shared one.
-        let spec = RenderLayerSpec(size: renderSize, prefersDedicatedSurface: true)
+        let spec = RenderLayerSpec(size: renderSize, prefersDedicatedSurface: false)
         switch self.kind {
         case .body:
             context.renderToLayer(spec: spec, state: BodyState.self, layer: self, commands: { encoder, placement in
@@ -292,7 +315,7 @@ final class ProfileGiftLensLayers {
         backdropLayer.setValue(UIScreenScale as NSNumber, forKey: "scale")
         backdropLayer.rasterizationScale = UIScreenScale
         // The demo softens the backdrop through the glass with four samples, wider towards the rim: a light blur here.
-        if let blurFilter = CALayer.blur() {
+        if AyuGramThermalBudget.allowsBlurAndLens, let blurFilter = CALayer.blur() {
             blurFilter.setValue(0.5 as NSNumber, forKey: "inputRadius")
             backdropLayer.filters = [blurFilter]
         }
@@ -373,14 +396,14 @@ final class ProfileGiftLightLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     var internalData: MetalEngineSubjectInternalData?
     var params: Params? {
         didSet {
-            if self.params != oldValue {
+            if self.params != oldValue && !self.isHidden && self.opacity > 0.01 {
                 self.setNeedsUpdate()
             }
         }
     }
     var drops: [Float] = [] {
         didSet {
-            if self.drops != oldValue {
+            if self.drops != oldValue && !self.isHidden && self.opacity > 0.01 {
                 self.setNeedsUpdate()
             }
         }
@@ -408,17 +431,35 @@ final class ProfileGiftLightLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         }
     }
 
+    override var isHidden: Bool {
+        didSet {
+            if oldValue && !self.isHidden {
+                self.setNeedsUpdate()
+            }
+        }
+    }
+
+    override var opacity: Float {
+        didSet {
+            if oldValue <= 0.01 && self.opacity > 0.01 {
+                self.setNeedsUpdate()
+            }
+        }
+    }
+
     func update(context: MetalEngineSubjectContext) {
-        guard let params = self.params, !self.drops.isEmpty else {
+        guard let rawParams = self.params, !self.drops.isEmpty, !self.isHidden, self.opacity > 0.01, self.superlayer != nil, AyuGramThermalBudget.allowsMetalEffects else {
             return
         }
-        let scale = self.contentsScale
+        let scale = max(1.0, (self.contentsScale * AyuGramThermalBudget.metalScaleFactor).rounded(.toNearestOrAwayFromZero))
         let renderSize = RenderSize(width: Int(self.bounds.width * scale), height: Int(self.bounds.height * scale))
         if renderSize.width <= 0 || renderSize.height <= 0 {
             return
         }
+        var params = rawParams
+        params.extra.x = Float(scale)
         let drops = self.drops
-        context.renderToLayer(spec: RenderLayerSpec(size: renderSize, prefersDedicatedSurface: true), state: State.self, layer: self, commands: { encoder, placement in
+        context.renderToLayer(spec: RenderLayerSpec(size: renderSize, prefersDedicatedSurface: false), state: State.self, layer: self, commands: { encoder, placement in
             let effectiveRect = placement.effectiveRect
             var rect = SIMD4<Float>(Float(effectiveRect.minX), Float(effectiveRect.minY), Float(effectiveRect.width), Float(effectiveRect.height))
             encoder.setVertexBytes(&rect, length: MemoryLayout<SIMD4<Float>>.size, index: 0)

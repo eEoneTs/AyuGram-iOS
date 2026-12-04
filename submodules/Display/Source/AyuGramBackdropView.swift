@@ -38,7 +38,7 @@ public final class AyuGramBackdropView: UIView {
         addSubview(blurView)
         addSubview(dimView)
         addSubview(rowTintView)
-        for name in [AyuGramAppearance.didChange, UIApplication.didBecomeActiveNotification, UIApplication.didEnterBackgroundNotification, Notification.Name.NSProcessInfoPowerStateDidChange, UIAccessibility.reduceMotionStatusDidChangeNotification] {
+        for name in [AyuGramAppearance.didChange, UIApplication.didBecomeActiveNotification, UIApplication.didEnterBackgroundNotification, Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification, UIAccessibility.reduceMotionStatusDidChangeNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.reload() })
         }
         reload()
@@ -93,7 +93,10 @@ public final class AyuGramBackdropView: UIView {
                 }
             }
         }
-        blurView.alpha = CGFloat(settings.blur)
+        let blurAllowed = settings.blur > 0.01 && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState == .nominal
+        blurView.isHidden = !blurAllowed
+        blurView.effect = blurAllowed ? UIBlurEffect(style: .regular) : nil
+        blurView.alpha = blurAllowed ? CGFloat(settings.blur) : 0.0
         dimView.backgroundColor = overlayColor.withAlphaComponent(CGFloat(settings.dim))
         applyRowTint(settings)
         updatePlayback()
@@ -141,7 +144,8 @@ public final class AyuGramBackdropView: UIView {
     }
     private func updatePlayback() {
         let settings = AyuGramAppearance.shared.effectiveSettings(for: scope)
-        let playing = window != nil && !isHidden && UIApplication.shared.applicationState == .active && settings.animateVideo && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UIAccessibility.isReduceMotionEnabled
+        let thermalOk = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+        let playing = window != nil && !isHidden && alpha > 0.01 && UIApplication.shared.applicationState == .active && settings.animateVideo && thermalOk && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UIAccessibility.isReduceMotionEnabled
         if playing { renderer?.start() } else { renderer?.stop() }
         if let videoLayer = renderer?.layer {
             CATransaction.begin()
@@ -154,7 +158,7 @@ public final class AyuGramBackdropView: UIView {
     public override func didMoveToWindow() { super.didMoveToWindow(); updatePlayback() }
     private var parallaxApplied = false
     private func applyParallax() {
-        let enabled = AyuGramAppearance.shared.settings.parallax == true && !UIAccessibility.isReduceMotionEnabled
+        let enabled = AyuGramAppearance.shared.settings.parallax == true && !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState == .nominal
         if enabled == parallaxApplied {
             return
         }

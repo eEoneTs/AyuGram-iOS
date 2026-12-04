@@ -49,6 +49,12 @@ final class ProfileMusicPulseSource {
         self.observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.setAppActive(true)
         }))
+        self.observers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.updateSubscription()
+        }))
+        self.observers.append(center.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: { [weak self] _ in
+            self?.updateSubscription()
+        }))
     }
 
     deinit {
@@ -82,7 +88,8 @@ final class ProfileMusicPulseSource {
     }
 
     private func updateSubscription() {
-        let wanted = self.isActive && self.isAppActive ? self.item : nil
+        let heatAllowed = ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        let wanted = self.isActive && self.isAppActive && heatAllowed ? self.item : nil
         if let wanted, let subscribed = self.subscribedItem, wanted.playlistId.isEqual(to: subscribed.playlistId), wanted.itemId.isEqual(to: subscribed.itemId) {
             return
         }

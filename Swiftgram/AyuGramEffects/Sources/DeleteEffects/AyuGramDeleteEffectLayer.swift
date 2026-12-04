@@ -180,7 +180,7 @@ public final class AyuGramDeleteEffectLayer: CALayer {
         let needsLink = self.items.contains(where: { $0.isTracking })
         if needsLink {
             if self.displayLink == nil {
-                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(60), { [weak self] _ in
                     self?.updateTracking()
                 })
             }

@@ -20,7 +20,7 @@ final class ProfileGlassFade {
         self.step = step
         self.completion = completion
         step(0.0)
-        self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+        self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(60), { [weak self] _ in
             self?.frame()
         })
     }

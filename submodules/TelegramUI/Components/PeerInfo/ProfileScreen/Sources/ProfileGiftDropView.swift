@@ -91,7 +91,7 @@ final class ProfileGiftDropView: UIView {
         self.isUserInteractionEnabled = false
         // The drop fades as a whole (`alpha`): a backdrop and its displacement map under a fading layer need the fade
         // applied to the group, or the inherited opacity scales the map (the blob's lesson; 8d review I4).
-        self.layer.allowsGroupOpacity = true
+        self.layer.allowsGroupOpacity = false
         // A new drop starts hidden, so its lens is made when the orbit first shows it, not here and dropped again at the
         // first layout (a drop springs in from radius 0, and the profile prepares drops before its open lands).
         self.isHidden = true
@@ -183,13 +183,13 @@ final class ProfileGiftDropView: UIView {
         let wantsLens = !self.isHidden && !self.suppressesLens && !UIAccessibility.isReduceTransparencyEnabled
         if wantsLens, self.lens == nil, let lens = ProfileGiftLensLayers() {
             self.lens = lens
-            // Under the body, the sticker and the front, as it was made first.
             self.layer.insertSublayer(lens.containerLayer, at: 0)
             self.applyLensInputs()
         } else if !wantsLens, let lens = self.lens {
             lens.containerLayer.removeFromSuperlayer()
             self.lens = nil
         }
+        self.layer.allowsGroupOpacity = self.lens != nil
     }
 
     private func applyLensInputs() {
@@ -222,15 +222,20 @@ final class ProfileGiftDropView: UIView {
         if self.gift.color.getRed(&r, green: &g, blue: &b, alpha: nil) {
             color = SIMD4<Float>(Float(r), Float(g), Float(b), Float(parameters.fill))
         }
+        let metalActive = AyuGramThermalBudget.allowsMetalEffects
+        let shaderTime: Float = metalActive ? Float(parameters.time.truncatingRemainder(dividingBy: 3600.0)) : 0.0
+        let shaderFlow: Float = metalActive ? Float(parameters.flow.truncatingRemainder(dividingBy: 3600.0)) : 0.0
+        let shaderWobble: Float = metalActive ? Float(parameters.wobble) : 0.0
         let params = ProfileGiftDropShaderParams(
             geometry: SIMD4<Float>(Float(center.x), Float(center.y), Float(max(radius, 0.5)), Float(UIScreenScale)),
-            motion: SIMD4<Float>(Float(parameters.time.truncatingRemainder(dividingBy: 3600.0)), Float(parameters.flow.truncatingRemainder(dividingBy: 3600.0)), Float(parameters.wobble), Float(parameters.dim)),
+            motion: SIMD4<Float>(shaderTime, shaderFlow, shaderWobble, Float(parameters.dim)),
             pullSquash: SIMD4<Float>(Float(parameters.pull.width), Float(parameters.pull.height), Float(parameters.squash.width), Float(parameters.squash.height)),
             tint: color,
-            extra: SIMD4<Float>(Float(parameters.glow), self.hasIcon ? 1.0 : 0.0, 0.0, 0.0)
+            extra: SIMD4<Float>(metalActive ? Float(parameters.glow) : 0.0, self.hasIcon ? 1.0 : 0.0, 0.0, 0.0)
         )
-        self.bodyLayer.stars = parameters.stars
-        self.frontLayer.stars = parameters.stars
+        let stars: [Float] = metalActive ? parameters.stars : [1e4, 1e4, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+        self.bodyLayer.stars = stars
+        self.frontLayer.stars = stars
         self.bodyLayer.params = params
         self.frontLayer.params = params
 

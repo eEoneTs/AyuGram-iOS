@@ -189,6 +189,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var chatCopilot = true
     public var profileV2 = true
     public var chatListV2 = false
+    public var legacyPlayer = false
     /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
 
     public var sendsSilently: Bool {
@@ -222,6 +223,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.chatCopilot = try container.decodeIfPresent(Bool.self, forKey: .chatCopilot) ?? defaults.chatCopilot
         self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: .profileV2) ?? defaults.profileV2
         self.chatListV2 = try container.decodeIfPresent(Bool.self, forKey: .chatListV2) ?? defaults.chatListV2
+        self.legacyPlayer = try container.decodeIfPresent(Bool.self, forKey: .legacyPlayer) ?? defaults.legacyPlayer
     }
 }
 

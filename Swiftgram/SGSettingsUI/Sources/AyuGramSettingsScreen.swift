@@ -71,7 +71,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer
 }
 
 private enum AyuScreenLink: Equatable {
@@ -307,6 +307,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     entries.append(.toggle(id: 636, section: .client, key: .profileV2, symbol: "person.crop.rectangle.fill", tint: .blue, title: s("Ayu.ProfileV2"), subtitle: s("Ayu.ProfileV2Info"), value: extra.profileV2, enabled: true))
     entries.append(.toggle(id: 637, section: .client, key: .chatListV2, symbol: "bubble.left.and.text.bubble.right.fill", tint: .indigo, title: s("Ayu.ChatListV2"), subtitle: s("Ayu.ChatListV2Info") + (extra.chatListV2 != AyuGramSettings.chatListV2AtLaunch ? "\n" + s("Ayu.RestartPending") : ""), value: extra.chatListV2, enabled: true))
+    entries.append(.toggle(id: 638, section: .client, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
     if UIScreen.main.maximumFramesPerSecond > 60 {
         entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
     }
@@ -390,6 +391,8 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         }
     case .profileV2:
         settings.updateExtra { $0.profileV2 = value }
+    case .legacyPlayer:
+        settings.updateExtra { $0.legacyPlayer = value }
     case .chatListV2:
         settings.updateExtra { $0.chatListV2 = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -806,6 +809,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("sessionguard", .sessionGuard, "Ayu.Guard.Session", false),
     ("profilev2", .profileV2, "Ayu.ProfileV2", false),
     ("chatlistv2", .chatListV2, "Ayu.ChatListV2", false),
+    ("legacyplayer", .legacyPlayer, "Ayu.LegacyPlayer", false),
     ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
 ]
 

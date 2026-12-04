@@ -1156,6 +1156,18 @@
 "Settings.HideAccountInNotifications" = "Hide Account in Notifications";
 "Ayu.ProfileV2" = "New Profile";
 "Ayu.ProfileV2Info" = "Telegram 13.5 profile screen. Turn off for the classic profile with AyuGram bubbles, cover and designer.";
+
+"Ayu.LegacyPlayer" = "Legacy player";
+"Ayu.LegacyPlayerInfo" = "Use the classic Telegram music player instead of the AyuGram player with full-screen lyrics.";
+"Ayu.Player.Lossless" = "Lossless";
+"Ayu.Player.LyricsLoading" = "Searching for lyrics…";
+"Ayu.Player.LyricsMissing" = "No lyrics found";
+"Ayu.Player.LyricsUnsynced" = "Lyrics are not time-synced";
+"Ayu.Player.ShowLyrics" = "Lyrics";
+"Ayu.Player.UpNext" = "Continue Playing";
+"Ayu.Player.SearchArtist" = "Search by Artist";
+"Ayu.Player.OpenLegacy" = "Open Classic Player";
+"Ayu.Player.QueueEmpty" = "Nothing else in the queue";
 "Ayu.ChatListV2" = "New Chat List";
 "Ayu.ChatListV2Info" = "Telegram 13.5 chat list. AyuGram assistant, Ghost Mode button and hidden stories work only in the classic list. Applies after restart.";
 "Ayu.GlassOpacity" = "Interface glass opacity";

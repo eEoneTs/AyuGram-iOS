@@ -1151,6 +1151,18 @@
 "Settings.HideAccountInNotifications" = "Скрыть аккаунт в уведомлениях";
 "Ayu.ProfileV2" = "Новый профиль";
 "Ayu.ProfileV2Info" = "Экран профиля из Telegram 13.5. Выключи, чтобы вернуть классический профиль с бульбашками, обложкой и дизайнером AyuGram.";
+
+"Ayu.LegacyPlayer" = "Старый плеер";
+"Ayu.LegacyPlayerInfo" = "Использовать классический плеер Telegram вместо плеера AyuGram с полноэкранным текстом.";
+"Ayu.Player.Lossless" = "Lossless";
+"Ayu.Player.LyricsLoading" = "Ищем текст…";
+"Ayu.Player.LyricsMissing" = "Текст не найден";
+"Ayu.Player.LyricsUnsynced" = "Текст без синхронизации по времени";
+"Ayu.Player.ShowLyrics" = "Текст";
+"Ayu.Player.UpNext" = "Далее";
+"Ayu.Player.SearchArtist" = "Искать по артисту";
+"Ayu.Player.OpenLegacy" = "Открыть старый плеер";
+"Ayu.Player.QueueEmpty" = "В очереди больше ничего нет";
 "Ayu.ChatListV2" = "Новый список чатов";
 "Ayu.ChatListV2Info" = "Список чатов из Telegram 13.5. Ассистент, кнопка режима призрака и скрытие историй работают только в классическом списке. Применяется после перезапуска.";
 "Ayu.GlassOpacity" = "Непрозрачность стекла интерфейса";

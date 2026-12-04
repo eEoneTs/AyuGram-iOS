@@ -230,7 +230,7 @@ final class AyuGramSilentVideoRenderer {
             if self.layer.status == .failed {
                 self.layer.flush()
             }
-            guard !self.layer.isHidden, self.layer.opacity > 0.01, self.layer.superlayer != nil, self.layer.isReadyForMoreMediaData else { return }
+            guard !self.layer.isHidden, self.layer.opacity > 0.01, self.layer.isReadyForMoreMediaData else { return }
             self.layer.enqueue(sample)
             if !self.notifiedFirstFrame {
                 self.notifiedFirstFrame = true

@@ -378,7 +378,7 @@ final class AyuLyricsProvider {
         }
         let age = CFAbsoluteTimeGetCurrent() - fetchedAt
         let missing = (item["missing"] as? Bool) ?? false
-        if age > (missing ? 24.0 * 60.0 * 60.0 : AyuLyricsProvider.spicyTTL) || age < 0.0 {
+        if age > (missing ? 2.0 * 60.0 * 60.0 : AyuLyricsProvider.spicyTTL) || age < 0.0 {
             try? FileManager.default.removeItem(at: url)
             return (false, nil)
         }
@@ -433,7 +433,7 @@ final class AyuLyricsProvider {
     }
 
     private func spicyLyrics(query: AyuTrackQuery, spotifyId: String?) -> Signal<AyuLyrics?, NoError> {
-        let key = spotifyId.map { "s|" + $0 } ?? ("q2|" + query.cacheKey)
+        let key = spotifyId.map { "s2|" + $0 } ?? ("q3|" + query.cacheKey)
         self.lock.lock()
         let cached = self.memoryCache["spicy|" + key]
         self.lock.unlock()

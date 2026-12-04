@@ -419,6 +419,7 @@ swift_library(
     deps = [
         "//submodules/TelegramUI:TelegramUI",
         "//third-party/boringssl:crypto",
+        "//Swiftgram/AyuSpotifyRemote:AyuSpotifyRemote",
     ],
 )
 
@@ -1994,6 +1995,7 @@ plist_fragment(
     <false/>
     <key>LSApplicationQueriesSchemes</key>
     <array>
+        <string>spotify</string>
         <string>bark</string>
         <string>sidestore</string>
         <string>livecontainer</string>

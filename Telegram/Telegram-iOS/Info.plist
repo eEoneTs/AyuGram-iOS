@@ -233,6 +233,7 @@
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>spotify</string>
 		<string>sidestore</string>
 		<string>livecontainer</string>
 		<string>altstore</string>

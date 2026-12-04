@@ -21,6 +21,7 @@ sgdeps = [
     "//Swiftgram/SGProUI:SGProUI",
     "//Swiftgram/SGKeychainBackupManager:SGKeychainBackupManager",
     "//Swiftgram/SGGHSettings:SGGHSettings",
+    "//Swiftgram/AyuSpotify:AyuSpotify",
     # "//Swiftgram/SGContentAnalysis:SGContentAnalysis"
 ]
 

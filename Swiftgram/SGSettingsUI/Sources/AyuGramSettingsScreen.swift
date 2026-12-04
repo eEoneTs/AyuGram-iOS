@@ -12,6 +12,7 @@ import UndoUI
 import SGItemListUI
 import SGSimpleSettings
 import SGStrings
+import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
     case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate, pages
@@ -78,6 +79,7 @@ private enum AyuScreenLink: Equatable {
     case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
     case page(AyuScreenPage)
     case profileDesigner
+    case spotify
 }
 
 private enum AyuScreenTint: Equatable {
@@ -307,6 +309,9 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     entries.append(.toggle(id: 636, section: .client, key: .profileV2, symbol: "person.crop.rectangle.fill", tint: .blue, title: s("Ayu.ProfileV2"), subtitle: s("Ayu.ProfileV2Info"), value: extra.profileV2, enabled: true))
     entries.append(.toggle(id: 637, section: .client, key: .chatListV2, symbol: "bubble.left.and.text.bubble.right.fill", tint: .indigo, title: s("Ayu.ChatListV2"), subtitle: s("Ayu.ChatListV2Info") + (extra.chatListV2 != AyuGramSettings.chatListV2AtLaunch ? "\n" + s("Ayu.RestartPending") : ""), value: extra.chatListV2, enabled: true))
+    if AyuSpotify.shared.isAvailable {
+        entries.append(.link(id: 639, section: .client, link: .spotify, symbol: "dot.radiowaves.left.and.right", tint: .green, title: s("Ayu.Spotify.Title"), label: ayuGramSpotifyStatusText(locale: data.strings.baseLanguageCode)))
+    }
     entries.append(.toggle(id: 638, section: .client, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
     if UIScreen.main.maximumFramesPerSecond > 60 {
         entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
@@ -475,6 +480,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
     switch link {
     case .hiddenChats:
         ayuGramHiddenChatsMenu(context: context, present: present)
+    case .spotify:
+        ayuGramSpotifySettingsMenu(context: context, showPlayer: true, present: present)
     case .deepLinks:
         push(ayuGramDeepLinksController(context: context))
     case .effects:
@@ -723,6 +730,7 @@ private enum AyuDeepTarget {
     case market
     case submitPlugin
     case links
+    case spotifyPlayer
 }
 
 private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
@@ -732,6 +740,8 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
     ("effects", .effects, "Ayu.DeepLink.Effects", true),
     ("profileextras", .link(.profileExtras), "Ayu.ProfileExtras.Title", false),
+    ("spotify", .link(.spotify), "Ayu.Spotify.Title", true),
+    ("spotifyplayer", .spotifyPlayer, "Ayu.Spotify.OpenPlayer", true),
     ("plugins", .link(.plugins), "Ayu.Plugins.Title", false),
     ("marketplace", .market, "Ayu.Market.Title", false),
     ("submitplugin", .submitPlugin, "Ayu.Market.Form.Title", false),
@@ -826,6 +836,9 @@ private func ayuDeepOpenCustomPost(context: AccountContext) {
 public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationController: NavigationController) -> Bool {
     guard url.scheme?.lowercased() == "ayugram" else {
         return false
+    }
+    if AyuSpotify.shared.handleOpenURL(url) {
+        return true
     }
     var parts = [(url.host ?? "").lowercased()] + url.pathComponents.filter { $0 != "/" }.map { $0.lowercased() }
     parts = parts.filter { !$0.isEmpty }
@@ -928,6 +941,12 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
         push(ayuGramMarketSubmitController(context: context, completed: {}))
     case .links:
         push(ayuGramDeepLinksController(context: context))
+    case .spotifyPlayer:
+        if AyuSpotify.shared.isConfigured {
+            ayuGramOpenSpotifyPlayer(context: context, present: present)
+        } else {
+            ayuGramSpotifySettingsMenu(context: context, showPlayer: true, present: present)
+        }
     }
     return true
 }

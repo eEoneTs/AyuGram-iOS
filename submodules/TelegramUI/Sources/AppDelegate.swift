@@ -15,6 +15,7 @@ import SGAppGroupIdentifier
 import SGStrings
 import SGSimpleSettings
 import SGSettingsUI
+import AyuSpotify
 import UIKit
 import SwiftSignalKit
 import Display
@@ -1619,6 +1620,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         }
                         navigationController.pushViewController(ayuGramAssistantController(context: context))
                     }
+                    ayuGramMakeSpotifyPlayer = { context, navigationController in
+                        return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
+                    }
                     ayuGramArmTamperWatchdog()
 
                     self.mainWindow.debugAction = nil
@@ -2879,6 +2883,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func handleOpenURL(_ url: URL) {
+        if AyuSpotify.shared.handleOpenURL(url) {
+            return
+        }
         guard self.openUrlInProgress != url else {
             return
         }

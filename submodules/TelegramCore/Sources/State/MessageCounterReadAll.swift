@@ -166,6 +166,8 @@ func markAllMentionsSeenInteractively(transaction: Transaction, peerId: PeerId, 
     // Decided before anything is read here: consuming the stored mentions below takes them out of the key.
     let sendsRead = messageCounterReadAllIsSent(transaction: transaction, peerId: peerId, threadId: threadId, kind: .mention)
     let ids = messageCounterReadAllStoredIds(transaction: transaction, peerId: peerId, threadId: threadId, kind: .mention)
+    let ayuMentionKey = MessageCounterKey(peerId: peerId, threadId: threadId, kind: .mention)
+    let ayuMentionsBefore = transaction.getMessageCounterStats(ayuMentionKey)?.count ?? 0
 
     for id in ids {
         transaction.updateMessage(id, update: { currentMessage in
@@ -181,6 +183,7 @@ func markAllMentionsSeenInteractively(transaction: Transaction, peerId: PeerId, 
         })
     }
 
+    ayuDeferReadAll(transaction: transaction, key: ayuMentionKey, storedIds: ids, countBefore: ayuMentionsBefore)
     let counterVersion = zeroMessageCounterForReadAll(transaction: transaction, peerId: peerId, threadId: threadId, kind: .mention)
     let maxId = messageCounterReadAllMaxId(transaction: transaction, peerId: peerId)
     if sendsRead {
@@ -198,6 +201,8 @@ func markAllReactionsAndPollVotesSeenInteractively(transaction: Transaction, pee
     let sendsPollVotesRead = messageCounterReadAllIsSent(transaction: transaction, peerId: peerId, threadId: threadId, kind: .pollVote)
     let reactionIds = messageCounterReadAllStoredIds(transaction: transaction, peerId: peerId, threadId: threadId, kind: .reaction)
     let pollVoteIds = messageCounterReadAllStoredIds(transaction: transaction, peerId: peerId, threadId: threadId, kind: .pollVote)
+    let ayuReactionKey = MessageCounterKey(peerId: peerId, threadId: threadId, kind: .reaction)
+    let ayuReactionsBefore = transaction.getMessageCounterStats(ayuReactionKey)?.count ?? 0
 
     let ids = reactionIds.union(pollVoteIds)
 
@@ -221,6 +226,7 @@ func markAllReactionsAndPollVotesSeenInteractively(transaction: Transaction, pee
         })
     }
 
+    ayuDeferReadAll(transaction: transaction, key: ayuReactionKey, storedIds: reactionIds, countBefore: ayuReactionsBefore)
     let reactionVersion = zeroMessageCounterForReadAll(transaction: transaction, peerId: peerId, threadId: threadId, kind: .reaction)
     let pollVoteVersion = zeroMessageCounterForReadAll(transaction: transaction, peerId: peerId, threadId: threadId, kind: .pollVote)
     let maxId = messageCounterReadAllMaxId(transaction: transaction, peerId: peerId)

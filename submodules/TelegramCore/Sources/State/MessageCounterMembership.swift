@@ -11,7 +11,7 @@ func messageCounterKinds(id: MessageId, attributes: [MessageAttribute], media: [
     for attribute in attributes {
         if let attribute = attribute as? ConsumablePersonalMentionMessageAttribute, !attribute.consumed, !attribute.pending, !ayuIsDeferredMentionId(id) {
             kinds.insert(.mention)
-        } else if let attribute = attribute as? ReactionsMessageAttribute, attribute.hasUnseen {
+        } else if let attribute = attribute as? ReactionsMessageAttribute, attribute.hasUnseen, !ayuIsDeferredReactionSeen(id: id, attribute: attribute) {
             kinds.insert(.reaction)
         }
     }

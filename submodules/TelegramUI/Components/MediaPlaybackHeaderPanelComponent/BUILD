@@ -29,6 +29,7 @@ swift_library(
         "//submodules/UndoUI",
         "//submodules/OverlayStatusController",
         "//submodules/PresentationDataUtils",
+        "//Swiftgram/AyuSpotify:AyuSpotify",
     ],
     visibility = [
         "//visibility:public",

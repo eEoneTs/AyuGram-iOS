@@ -1717,6 +1717,21 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 )
             }
         }
+        if self.controller?.globalControlPanelsContextState?.mediaPlayback == nil, let spotifyPlayback = self.controller?.globalControlPanelsContextState?.spotifyPlayback {
+            panels.append(HeaderPanelContainerComponent.Panel(
+                key: "ayuSpotify",
+                orderIndex: 1,
+                component: AnyComponent(AyuSpotifyHeaderPanelComponent(
+                    context: self.context,
+                    theme: self.presentationData.theme,
+                    strings: self.presentationData.strings,
+                    data: spotifyPlayback,
+                    controller: { [weak self] in
+                        return self?.controller
+                    }
+                )))
+            )
+        }
         if let liveLocation = self.controller?.globalControlPanelsContextState?.liveLocation {
             panels.append(HeaderPanelContainerComponent.Panel(
                 key: "liveLocation",

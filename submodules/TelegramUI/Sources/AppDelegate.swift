@@ -16,6 +16,7 @@ import SGStrings
 import SGSimpleSettings
 import SGSettingsUI
 import AyuSpotify
+import MediaPlaybackHeaderPanelComponent
 import UIKit
 import SwiftSignalKit
 import Display
@@ -1623,6 +1624,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     }
                     ayuGramMakeSpotifyPlayer = { context, navigationController in
                         return AyuMusicPlayerController.spotify(context: context, parentNavigationController: navigationController)
+                    }
+                    ayuSpotifyHeaderOpenPlayer = { context, controller in
+                        let player = AyuMusicPlayerController.spotify(context: context, parentNavigationController: controller.navigationController as? NavigationController)
+                        player.navigationPresentation = .flatModal
+                        controller.push(player)
                     }
                     ayuGramArmTamperWatchdog()
 

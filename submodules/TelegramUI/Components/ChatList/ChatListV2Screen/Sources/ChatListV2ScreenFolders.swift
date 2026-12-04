@@ -210,6 +210,21 @@ extension ChatListV2Screen {
                 )
             }
         }
+        if self.globalControlPanelsContextState?.mediaPlayback == nil, let spotifyPlayback = self.globalControlPanelsContextState?.spotifyPlayback {
+            panels.append(HeaderPanelContainerComponent.Panel(
+                key: "ayuSpotify",
+                orderIndex: 1,
+                component: AnyComponent(AyuSpotifyHeaderPanelComponent(
+                    context: self.context,
+                    theme: presentationData.theme,
+                    strings: presentationData.strings,
+                    data: spotifyPlayback,
+                    controller: { [weak self] in
+                        return self
+                    }
+                )))
+            )
+        }
         if let liveLocation = self.globalControlPanelsContextState?.liveLocation {
             panels.append(HeaderPanelContainerComponent.Panel(
                 key: "liveLocation",

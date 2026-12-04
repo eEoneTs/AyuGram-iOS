@@ -1888,6 +1888,21 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 )
             }
         }
+        if !hideTopPanels, self.chatPresentationInterfaceState.search == nil, self.controller?.globalControlPanelsContextState?.mediaPlayback == nil, let spotifyPlayback = self.controller?.globalControlPanelsContextState?.spotifyPlayback {
+            headerPanels.append(HeaderPanelContainerComponent.Panel(
+                key: "ayuSpotify",
+                orderIndex: 1,
+                component: AnyComponent(AyuSpotifyHeaderPanelComponent(
+                    context: self.context,
+                    theme: self.chatPresentationInterfaceState.theme,
+                    strings: self.chatPresentationInterfaceState.strings,
+                    data: spotifyPlayback,
+                    controller: { [weak self] in
+                        return self?.controller
+                    }
+                )))
+            )
+        }
         if !hideTopPanels, self.chatPresentationInterfaceState.search == nil, let liveLocation = self.controller?.globalControlPanelsContextState?.liveLocation {
             headerPanels.append(HeaderPanelContainerComponent.Panel(
                 key: "liveLocation",

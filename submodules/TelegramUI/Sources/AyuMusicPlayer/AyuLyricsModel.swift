@@ -4,6 +4,7 @@ struct AyuLyricWord: Equatable {
     let text: String
     let start: Double
     let end: Double
+    var joinsNext: Bool = false
 }
 
 struct AyuLyricLine: Equatable {
@@ -11,10 +12,30 @@ struct AyuLyricLine: Equatable {
     let end: Double
     let words: [AyuLyricWord]
     let isInterlude: Bool
+    var background: [AyuLyricWord] = []
+    var isOpposite: Bool = false
 
     var text: String {
-        return self.words.map { $0.text }.joined(separator: " ")
+        var result = ""
+        for word in self.words {
+            result += word.text
+            if !word.joinsNext {
+                result += " "
+            }
+        }
+        return result.trimmingCharacters(in: .whitespaces)
     }
+}
+
+struct AyuLyricsCredit: Equatable {
+    let name: String
+    let url: String?
+}
+
+struct AyuLyricsAttribution: Equatable {
+    let provider: String
+    let uploader: AyuLyricsCredit?
+    let maker: AyuLyricsCredit?
 }
 
 struct AyuLyrics: Equatable {
@@ -22,6 +43,7 @@ struct AyuLyrics: Equatable {
     let isSynced: Bool
     let hasWordTiming: Bool
     let source: String
+    var attribution: AyuLyricsAttribution? = nil
 
     func lineIndex(at time: Double) -> Int? {
         guard self.isSynced, !self.lines.isEmpty else {
@@ -262,5 +284,139 @@ enum AyuLyricsParser {
             lines.append(AyuLyricLine(start: 0.0, end: 0.0, words: words, isInterlude: false))
         }
         return lines
+    }
+}
+
+enum AyuSpicyLyricsParser {
+    private static func number(_ value: Any?) -> Double? {
+        if let value = value as? Double {
+            return value
+        }
+        if let value = value as? Int {
+            return Double(value)
+        }
+        if let value = value as? NSNumber {
+            return value.doubleValue
+        }
+        return nil
+    }
+
+    private static func syllables(_ group: [String: Any]?) -> [AyuLyricWord] {
+        guard let items = group?["Syllables"] as? [[String: Any]] else {
+            return []
+        }
+        var result: [AyuLyricWord] = []
+        for item in items {
+            guard let text = item["Text"] as? String, !text.isEmpty, let start = self.number(item["StartTime"]) else {
+                continue
+            }
+            let end = max(start + 0.05, self.number(item["EndTime"]) ?? start + 0.3)
+            result.append(AyuLyricWord(text: text, start: start, end: end, joinsNext: (item["IsPartOfWord"] as? Bool) ?? false))
+        }
+        if !result.isEmpty {
+            result[result.count - 1].joinsNext = false
+        }
+        return result
+    }
+
+    private static func credit(_ value: Any?) -> AyuLyricsCredit? {
+        guard let dict = value as? [String: Any], let name = dict["username"] as? String, !name.isEmpty else {
+            return nil
+        }
+        return AyuLyricsCredit(name: name, url: dict["url"] as? String)
+    }
+
+    static func attribution(_ body: [String: Any]) -> AyuLyricsAttribution {
+        let source = body["source"] as? String ?? ""
+        switch source {
+        case "apple_music":
+            return AyuLyricsAttribution(provider: "Apple Music \u{00B7} Spicy Lyrics", uploader: nil, maker: nil)
+        case "spotify":
+            return AyuLyricsAttribution(provider: "Spotify \u{00B7} Spicy Lyrics", uploader: nil, maker: nil)
+        default:
+            let upload = body["UploadAttribution"] as? [String: Any]
+            return AyuLyricsAttribution(provider: "Spicy Lyrics", uploader: self.credit(upload?["Uploader"]), maker: self.credit(upload?["Maker"]))
+        }
+    }
+
+    private static func withInterludes(_ lines: [AyuLyricLine], duration: Double) -> [AyuLyricLine] {
+        var result: [AyuLyricLine] = []
+        if let first = lines.first, first.start >= 4.5 {
+            result.append(AyuLyricLine(start: 0.6, end: first.start - 0.2, words: [], isInterlude: true))
+        }
+        for (index, line) in lines.enumerated() {
+            result.append(line)
+            if index + 1 < lines.count {
+                let next = lines[index + 1]
+                if next.start - line.end >= 4.5 {
+                    result.append(AyuLyricLine(start: line.end + 0.1, end: next.start - 0.2, words: [], isInterlude: true))
+                }
+            }
+        }
+        return result
+    }
+
+    static func parse(_ body: [String: Any], duration: Double) -> AyuLyrics? {
+        let type = body["Type"] as? String ?? ""
+        let attribution = self.attribution(body)
+        let source = attribution.provider
+        if type == "Static" {
+            guard let items = body["Lines"] as? [[String: Any]] else {
+                return nil
+            }
+            let text = items.compactMap { $0["Text"] as? String }.joined(separator: "\n")
+            let lines = AyuLyricsParser.parsePlain(text)
+            if lines.isEmpty {
+                return nil
+            }
+            return AyuLyrics(lines: lines, isSynced: false, hasWordTiming: false, source: source, attribution: attribution)
+        }
+        guard let content = body["Content"] as? [[String: Any]] else {
+            return nil
+        }
+        var lines: [AyuLyricLine] = []
+        if type == "Syllable" {
+            for item in content {
+                let lead = item["Lead"] as? [String: Any]
+                let words = self.syllables(lead)
+                if words.isEmpty {
+                    continue
+                }
+                var background: [AyuLyricWord] = []
+                if let groups = item["Background"] as? [[String: Any]] {
+                    for group in groups {
+                        background.append(contentsOf: self.syllables(group))
+                    }
+                }
+                let start = min(self.number(lead?["StartTime"]) ?? words[0].start, words[0].start)
+                var end = max(self.number(lead?["EndTime"]) ?? 0.0, words.last?.end ?? start + 0.5)
+                if let last = background.last {
+                    end = max(end, last.end)
+                }
+                var line = AyuLyricLine(start: start, end: end, words: words, isInterlude: false)
+                line.background = background
+                line.isOpposite = (item["OppositeAligned"] as? Bool) ?? false
+                lines.append(line)
+            }
+        } else {
+            for item in content {
+                guard let text = item["Text"] as? String, !text.trimmingCharacters(in: .whitespaces).isEmpty, let start = self.number(item["StartTime"]) else {
+                    continue
+                }
+                let end = max(start + 0.3, self.number(item["EndTime"]) ?? start + 3.0)
+                let words = AyuLyricsParser.estimateWords(text, start: start, end: end)
+                if words.isEmpty {
+                    continue
+                }
+                var line = AyuLyricLine(start: start, end: end, words: words, isInterlude: false)
+                line.isOpposite = (item["OppositeAligned"] as? Bool) ?? false
+                lines.append(line)
+            }
+        }
+        lines.sort(by: { $0.start < $1.start })
+        if lines.isEmpty {
+            return nil
+        }
+        return AyuLyrics(lines: self.withInterludes(lines, duration: duration), isSynced: true, hasWordTiming: type == "Syllable", source: source, attribution: attribution)
     }
 }

@@ -1163,6 +1163,9 @@
 "Ayu.Player.LyricsLoading" = "Searching for lyrics…";
 "Ayu.Player.LyricsMissing" = "No lyrics found";
 "Ayu.Player.LyricsUnsynced" = "Lyrics are not time-synced";
+"Ayu.Player.LyricsFrom" = "Lyrics from %@";
+"Ayu.Player.LyricsUploadedBy" = "Uploaded by %@";
+"Ayu.Player.LyricsMadeBy" = "Synced by %@";
 "Ayu.Player.ShowLyrics" = "Lyrics";
 "Ayu.Player.UpNext" = "Continue Playing";
 "Ayu.Player.SearchArtist" = "Search by Artist";

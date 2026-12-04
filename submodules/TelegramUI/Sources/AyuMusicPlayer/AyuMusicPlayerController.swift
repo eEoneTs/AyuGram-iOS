@@ -341,6 +341,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private var currentState: SharedMediaPlayerItemPlaybackState?
     private var currentStatus: MediaPlayerStatus?
     private var currentTrack: AyuPlayerTrack?
+    private var artworkResolvedGeneration = 0
     private var currentMatch: AyuTrackMatch?
     private var isPlaying = false
     private var lastSeekId: Int?
@@ -357,6 +358,8 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     private var upNext: [AyuQueueEntry] = []
 
     private var displayLink: CADisplayLink?
+    private var smoothedLyricsTime: Double?
+    private var smoothedLyricsStamp: Double = 0.0
     private let statusDisposable = MetaDisposable()
     private let lyricsDisposable = MetaDisposable()
     private let artworkDisposable = MetaDisposable()
@@ -459,6 +462,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.lyricsContainer.alpha = 0.0
         self.lyricsContainer.isHidden = true
         self.rootView.addSubview(self.lyricsContainer)
+        self.lyricsView.creditTexts = (i18n("Ayu.Player.LyricsFrom", self.locale), i18n("Ayu.Player.LyricsUploadedBy", self.locale), i18n("Ayu.Player.LyricsMadeBy", self.locale))
+        self.lyricsView.openURL = { [weak self] url in
+            self?.context.sharedContext.applicationBindings.openUrl(url)
+        }
         self.lyricsView.seek = { [weak self] time in
             self?.seek(to: time)
         }
@@ -1107,6 +1114,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             return
         }
         var isFirst = true
+        self.artworkResolvedGeneration = 0
         self.artworkDisposable.set(ayuArtworkSignal(engine: self.context.engine, fileReference: track.fileReference, albumArt: track.albumArt, thumbnail: false, side: 720.0, placeholder: false).start(next: { [weak self] image in
             guard let self, self.artworkGeneration == generation, !self.hasRemoteArtwork else {
                 return
@@ -1116,8 +1124,21 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             }
             let crossfade = animated && isFirst
             isFirst = false
+            self.artworkResolvedGeneration = generation
             self.setArtwork(image, animated: crossfade)
+        }, completed: { [weak self] in
+            guard let self, self.artworkGeneration == generation, !self.hasRemoteArtwork, self.artworkResolvedGeneration != generation else {
+                return
+            }
+            self.artworkResolvedGeneration = generation
+            self.setArtwork(nil, animated: animated)
         }))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: { [weak self] in
+            guard let self, self.artworkGeneration == generation, !self.hasRemoteArtwork, self.artworkResolvedGeneration != generation else {
+                return
+            }
+            self.setArtwork(nil, animated: animated)
+        })
     }
 
     private func setArtwork(_ image: UIImage?, animated: Bool) {
@@ -1144,7 +1165,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
         self.lyricsView.setState(.loading, loadingText: loading, missingText: missing, unsyncedText: unsynced)
         let generation = self.artworkGeneration
-        self.lyricsDisposable.set((AyuLyricsProvider.shared.lyrics(for: query)
+        self.lyricsDisposable.set((AyuLyricsProvider.shared.lyrics(for: query, spotifyURI: track.spotifyURI)
         |> deliverOnMainQueue).start(next: { [weak self] lyrics, match in
             guard let self, self.artworkGeneration == generation else {
                 return
@@ -1645,12 +1666,42 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let position = self.currentPosition()
         self.scrubber.update(position: position, duration: duration)
         if !self.lyricsContainer.isHidden {
-            let time = self.scrubber.scrubbingPosition ?? position
-            self.lyricsView.update(time: time + 0.08)
+            self.lyricsView.update(time: self.smoothLyricsTime(position) + 0.08)
+        } else {
+            self.smoothedLyricsTime = nil
         }
         if self.mode == .lyrics, self.isPlaying, !self.controlsHidden, self.lyricsView.hasSyncedLyrics, !self.scrubber.isScrubbing, CACurrentMediaTime() - self.lastInteraction > 3.5 {
             self.setControlsHidden(true, animated: true)
         }
+    }
+
+    private func smoothLyricsTime(_ position: Double) -> Double {
+        let now = CACurrentMediaTime()
+        if let scrubbing = self.scrubber.scrubbingPosition {
+            self.smoothedLyricsTime = scrubbing
+            self.smoothedLyricsStamp = now
+            return scrubbing
+        }
+        guard let previous = self.smoothedLyricsTime else {
+            self.smoothedLyricsTime = position
+            self.smoothedLyricsStamp = now
+            return position
+        }
+        let delta = max(0.0, min(0.1, now - self.smoothedLyricsStamp))
+        self.smoothedLyricsStamp = now
+        var predicted = previous
+        if let status = self.currentStatus, case .playing = status.status {
+            predicted += delta * status.baseRate
+        }
+        let error = position - predicted
+        let result: Double
+        if abs(error) > 0.35 {
+            result = position
+        } else {
+            result = max(previous, predicted + error * min(1.0, delta * 8.0))
+        }
+        self.smoothedLyricsTime = result
+        return result
     }
 
     private func startDisplayLink() {
@@ -2060,13 +2111,28 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
     }
 
     override func dismiss(completion: (() -> Void)? = nil) {
+        self.dismiss(velocity: 0.0, completion: completion)
+    }
+
+    private func dismiss(velocity: CGFloat, completion: (() -> Void)? = nil) {
         if self.isDismissing {
             return
         }
         self.isDismissing = true
         self.stopDisplayLink()
         let height = max(self.rootView.bounds.height, self.validLayout?.size.height ?? 0.0)
-        UIView.animate(withDuration: 0.36, delay: 0.0, options: [.curveEaseIn, .beginFromCurrentState], animations: {
+        let current = self.rootView.layer.presentation()?.affineTransform().ty ?? self.rootView.transform.ty
+        let remaining = max(1.0, height - current)
+        let duration: Double
+        let options: UIView.AnimationOptions
+        if velocity > 200.0 {
+            duration = Double(max(0.16, min(0.3, remaining / velocity * 1.6)))
+            options = [.curveEaseOut, .beginFromCurrentState]
+        } else {
+            duration = Double(max(0.2, min(0.3, remaining / height * 0.3)))
+            options = [.curveEaseInOut, .beginFromCurrentState]
+        }
+        UIView.animate(withDuration: duration, delay: 0.0, options: options, animations: {
             self.rootView.transform = CGAffineTransform(translationX: 0.0, y: height)
         }, completion: { [weak self] _ in
             if let self {
@@ -2124,10 +2190,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
             self.rootView.transform = CGAffineTransform(translationX: 0.0, y: translation)
         case .ended, .cancelled:
             let velocity = recognizer.velocity(in: self.rootView).y
-            if translation > 140.0 || velocity > 900.0 {
-                self.dismiss()
+            if (translation > 120.0 && velocity > -200.0) || velocity > 700.0 {
+                self.dismiss(velocity: velocity)
             } else {
-                UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                UIView.animate(withDuration: 0.42, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
                     self.rootView.transform = .identity
                 })
             }

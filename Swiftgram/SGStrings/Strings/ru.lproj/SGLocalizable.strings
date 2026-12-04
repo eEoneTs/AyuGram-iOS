@@ -1158,6 +1158,9 @@
 "Ayu.Player.LyricsLoading" = "Ищем текст…";
 "Ayu.Player.LyricsMissing" = "Текст не найден";
 "Ayu.Player.LyricsUnsynced" = "Текст без синхронизации по времени";
+"Ayu.Player.LyricsFrom" = "Текст: %@";
+"Ayu.Player.LyricsUploadedBy" = "Загрузил %@";
+"Ayu.Player.LyricsMadeBy" = "Синхронизировал %@";
 "Ayu.Player.ShowLyrics" = "Текст";
 "Ayu.Player.UpNext" = "Далее";
 "Ayu.Player.SearchArtist" = "Искать по артисту";

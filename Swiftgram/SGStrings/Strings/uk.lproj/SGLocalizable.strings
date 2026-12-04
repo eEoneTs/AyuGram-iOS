@@ -1035,6 +1035,9 @@
 "Ayu.Player.LyricsLoading" = "Шукаємо текст…";
 "Ayu.Player.LyricsMissing" = "Текст не знайдено";
 "Ayu.Player.LyricsUnsynced" = "Текст без синхронізації за часом";
+"Ayu.Player.LyricsFrom" = "Текст: %@";
+"Ayu.Player.LyricsUploadedBy" = "Завантажив %@";
+"Ayu.Player.LyricsMadeBy" = "Синхронізував %@";
 "Ayu.Player.ShowLyrics" = "Текст";
 "Ayu.Player.UpNext" = "Далі";
 "Ayu.Player.SearchArtist" = "Шукати за артистом";

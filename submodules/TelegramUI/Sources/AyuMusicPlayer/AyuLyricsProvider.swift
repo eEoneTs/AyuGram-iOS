@@ -301,7 +301,9 @@ final class AyuLyricsProvider {
         guard let data = try? Data(contentsOf: self.diskURL(key)), let item = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
             return nil
         }
-        return AyuLyricsProvider.lyrics(from: item, duration: duration, source: item["source"] as? String ?? "LRCLIB")
+        var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: item["source"] as? String ?? "LRCLIB")
+        lyrics?.attribution = AyuLyricsAttribution(provider: "LRCLIB", uploader: nil, maker: nil)
+        return lyrics
     }
 
     private func storeDisk(_ key: String, item: [String: Any]) {
@@ -313,6 +315,153 @@ final class AyuLyricsProvider {
         }
         if let data = try? JSONSerialization.data(withJSONObject: stored, options: []) {
             try? data.write(to: self.diskURL(key), options: .atomic)
+        }
+    }
+
+    private static let spicyTTL: Double = 14.0 * 24.0 * 60.0 * 60.0
+    private static let relayURL = "https://relay.mapixdev.com/lyrics"
+
+    static func spotifyId(fromURI uri: String?) -> String? {
+        guard let uri else {
+            return nil
+        }
+        let parts = uri.split(separator: ":")
+        guard parts.count == 3, parts[0] == "spotify", parts[1] == "track", parts[2].count == 22 else {
+            return nil
+        }
+        return String(parts[2])
+    }
+
+    private func spicyDiskURL(_ key: String) -> URL {
+        let safe = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "\(key.hashValue)"
+        return AyuLyricsProvider.cacheDirectory.appendingPathComponent("spicy-" + String(safe.prefix(170)) + ".json")
+    }
+
+    private func loadSpicyDisk(_ key: String, duration: Double) -> (found: Bool, lyrics: AyuLyrics?) {
+        let url = self.spicyDiskURL(key)
+        guard let data = try? Data(contentsOf: url), let item = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any], let fetchedAt = item["fetchedAt"] as? Double else {
+            return (false, nil)
+        }
+        let age = CFAbsoluteTimeGetCurrent() - fetchedAt
+        let missing = (item["missing"] as? Bool) ?? false
+        if age > (missing ? 24.0 * 60.0 * 60.0 : AyuLyricsProvider.spicyTTL) || age < 0.0 {
+            try? FileManager.default.removeItem(at: url)
+            return (false, nil)
+        }
+        if missing {
+            return (true, nil)
+        }
+        guard let body = item["body"] as? [String: Any] else {
+            return (false, nil)
+        }
+        return (true, AyuSpicyLyricsParser.parse(body, duration: duration))
+    }
+
+    private func storeSpicyDisk(_ key: String, body: [String: Any]?) {
+        var stored: [String: Any] = ["fetchedAt": CFAbsoluteTimeGetCurrent()]
+        if let body {
+            stored["body"] = body
+        } else {
+            stored["missing"] = true
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: stored, options: []) {
+            try? data.write(to: self.spicyDiskURL(key), options: .atomic)
+        }
+    }
+
+    private func spicyRequest(_ url: URL) -> Signal<(status: Int, body: [String: Any]?), NoError> {
+        let session = self.session
+        return Signal { subscriber in
+            let task = session.dataTask(with: url, completionHandler: { data, response, _ in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                var body: [String: Any]?
+                if status == 200, let data, let json = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] {
+                    body = json["Body"] as? [String: Any]
+                }
+                subscriber.putNext((status, body))
+                subscriber.putCompletion()
+            })
+            task.resume()
+            return ActionDisposable {
+                task.cancel()
+            }
+        }
+    }
+
+    private func spicyLyrics(query: AyuTrackQuery, spotifyId: String?) -> Signal<AyuLyrics?, NoError> {
+        let key = spotifyId.map { "s|" + $0 } ?? ("q|" + query.cacheKey)
+        self.lock.lock()
+        let cached = self.memoryCache["spicy|" + key]
+        self.lock.unlock()
+        if let cached {
+            return .single(cached)
+        }
+        var components = URLComponents(string: AyuLyricsProvider.relayURL)!
+        if let spotifyId {
+            components.queryItems = [URLQueryItem(name: "spotify", value: spotifyId)]
+        } else {
+            var items = [URLQueryItem(name: "title", value: query.title)]
+            if !query.artist.isEmpty {
+                items.append(URLQueryItem(name: "artist", value: query.artist))
+            }
+            if query.duration > 1.0 {
+                items.append(URLQueryItem(name: "duration", value: String(format: "%.1f", query.duration)))
+            }
+            components.queryItems = items
+        }
+        guard let url = components.url else {
+            return .single(nil)
+        }
+        let duration = query.duration
+        let disk: Signal<(found: Bool, lyrics: AyuLyrics?), NoError> = Signal { [weak self] subscriber in
+            subscriber.putNext(self?.loadSpicyDisk(key, duration: duration) ?? (false, nil))
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(self.queue)
+        return disk
+        |> mapToSignal { [weak self] stored -> Signal<AyuLyrics?, NoError> in
+            guard let self else {
+                return .single(nil)
+            }
+            if stored.found {
+                if let lyrics = stored.lyrics {
+                    self.lock.lock()
+                    self.memoryCache["spicy|" + key] = lyrics
+                    self.lock.unlock()
+                }
+                return .single(stored.lyrics)
+            }
+            return self.spicyRequest(url)
+            |> map { result -> AyuLyrics? in
+                if result.status == 200, let body = result.body, let lyrics = AyuSpicyLyricsParser.parse(body, duration: duration) {
+                    self.lock.lock()
+                    self.memoryCache["spicy|" + key] = lyrics
+                    self.lock.unlock()
+                    self.queue.async {
+                        self.storeSpicyDisk(key, body: body)
+                    }
+                    return lyrics
+                }
+                if result.status == 404 {
+                    self.queue.async {
+                        self.storeSpicyDisk(key, body: nil)
+                    }
+                }
+                return nil
+            }
+        }
+    }
+
+    func lyrics(for query: AyuTrackQuery, spotifyURI: String?) -> Signal<(AyuLyrics?, AyuTrackMatch?), NoError> {
+        return self.spicyLyrics(query: query, spotifyId: AyuLyricsProvider.spotifyId(fromURI: spotifyURI))
+        |> mapToSignal { [weak self] spicy -> Signal<(AyuLyrics?, AyuTrackMatch?), NoError> in
+            guard let self else {
+                return .single((spicy, nil))
+            }
+            if let spicy, !spicy.lines.isEmpty {
+                return self.match(query) |> map { match in (spicy, match) }
+            }
+            return self.lyrics(for: query)
         }
     }
 
@@ -378,7 +527,8 @@ final class AyuLyricsProvider {
             guard let self else {
                 return .single(nil)
             }
-            if let item, let lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB") {
+            if let item, var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB") {
+                lyrics.attribution = AyuLyricsAttribution(provider: "LRCLIB", uploader: nil, maker: nil)
                 if lyrics.isSynced || rest.isEmpty || !lyrics.lines.isEmpty {
                     self.lock.lock()
                     self.memoryCache[key] = lyrics

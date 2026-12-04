@@ -1,0 +1,266 @@
+import Foundation
+
+struct AyuLyricWord: Equatable {
+    let text: String
+    let start: Double
+    let end: Double
+}
+
+struct AyuLyricLine: Equatable {
+    let start: Double
+    let end: Double
+    let words: [AyuLyricWord]
+    let isInterlude: Bool
+
+    var text: String {
+        return self.words.map { $0.text }.joined(separator: " ")
+    }
+}
+
+struct AyuLyrics: Equatable {
+    let lines: [AyuLyricLine]
+    let isSynced: Bool
+    let hasWordTiming: Bool
+    let source: String
+
+    func lineIndex(at time: Double) -> Int? {
+        guard self.isSynced, !self.lines.isEmpty else {
+            return nil
+        }
+        var low = 0
+        var high = self.lines.count - 1
+        var result: Int?
+        while low <= high {
+            let mid = (low + high) / 2
+            if self.lines[mid].start <= time {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        guard let index = result else {
+            return nil
+        }
+        let line = self.lines[index]
+        if line.isInterlude && time >= line.end {
+            return nil
+        }
+        return index
+    }
+}
+
+enum AyuLyricsParser {
+    static func parseTimestamp(_ value: Substring) -> Double? {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 || parts.count == 3 else {
+            return nil
+        }
+        guard let minutes = Double(parts[0]), minutes >= 0.0 else {
+            return nil
+        }
+        if parts.count == 3 {
+            guard let seconds = Double(parts[1]), let fraction = Double("0." + parts[2]) else {
+                return nil
+            }
+            return minutes * 60.0 + seconds + fraction
+        }
+        guard let seconds = Double(parts[1].replacingOccurrences(of: ",", with: ".")) else {
+            return nil
+        }
+        return minutes * 60.0 + seconds
+    }
+
+    private static func splitWords(_ text: String) -> [String] {
+        return text.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init).filter { !$0.isEmpty }
+    }
+
+    static func estimateWords(_ text: String, start: Double, end: Double) -> [AyuLyricWord] {
+        let tokens = self.splitWords(text)
+        guard !tokens.isEmpty else {
+            return []
+        }
+        let weights = tokens.map { token -> Double in
+            let letters = token.unicodeScalars.filter { CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) }.count
+            return Double(max(2, letters)) + 1.2
+        }
+        let total = weights.reduce(0.0, +)
+        let span = max(0.2, end - start)
+        var cursor = start
+        var words: [AyuLyricWord] = []
+        for (index, token) in tokens.enumerated() {
+            let length = span * weights[index] / total
+            let wordEnd = index == tokens.count - 1 ? end : cursor + length
+            words.append(AyuLyricWord(text: token, start: cursor, end: wordEnd))
+            cursor = wordEnd
+        }
+        return words
+    }
+
+    private static func parseEnhanced(_ body: String, lineStart: Double, lineEnd: Double) -> [AyuLyricWord]? {
+        guard body.contains("<") else {
+            return nil
+        }
+        var segments: [(time: Double, text: String)] = []
+        var leading = ""
+        var current: (time: Double, text: String)?
+        var index = body.startIndex
+        while index < body.endIndex {
+            let character = body[index]
+            if character == "<", let close = body[index...].firstIndex(of: ">"), let time = self.parseTimestamp(body[body.index(after: index) ..< close]) {
+                if let value = current {
+                    segments.append(value)
+                }
+                current = (time, "")
+                index = body.index(after: close)
+                continue
+            }
+            if current != nil {
+                current?.text.append(character)
+            } else {
+                leading.append(character)
+            }
+            index = body.index(after: index)
+        }
+        if let value = current {
+            segments.append(value)
+        }
+        guard !segments.isEmpty else {
+            return nil
+        }
+        if !leading.trimmingCharacters(in: .whitespaces).isEmpty {
+            segments.insert((lineStart, leading), at: 0)
+        }
+        var words: [AyuLyricWord] = []
+        var pending = ""
+        var pendingStart: Double?
+        for (segmentIndex, segment) in segments.enumerated() {
+            let segmentEnd = segmentIndex + 1 < segments.count ? segments[segmentIndex + 1].time : max(segment.time + 0.3, lineEnd)
+            let text = segment.text
+            if text.trimmingCharacters(in: .whitespaces).isEmpty {
+                if !pending.isEmpty, let start = pendingStart {
+                    words.append(AyuLyricWord(text: pending, start: start, end: segment.time))
+                    pending = ""
+                    pendingStart = nil
+                }
+                continue
+            }
+            let startsWithSpace = text.first == " "
+            let endsWithSpace = text.last == " "
+            let tokens = self.splitWords(text)
+            if startsWithSpace, !pending.isEmpty, let start = pendingStart {
+                words.append(AyuLyricWord(text: pending, start: start, end: segment.time))
+                pending = ""
+                pendingStart = nil
+            }
+            let estimated = self.estimateWords(tokens.joined(separator: " "), start: segment.time, end: segmentEnd)
+            for (tokenIndex, word) in estimated.enumerated() {
+                let isLast = tokenIndex == estimated.count - 1
+                if tokenIndex == 0 && !pending.isEmpty {
+                    pending += word.text
+                    if !isLast || endsWithSpace {
+                        words.append(AyuLyricWord(text: pending, start: pendingStart ?? word.start, end: word.end))
+                        pending = ""
+                        pendingStart = nil
+                    }
+                    continue
+                }
+                if isLast && !endsWithSpace {
+                    pending = word.text
+                    pendingStart = word.start
+                } else {
+                    words.append(word)
+                }
+            }
+        }
+        if !pending.isEmpty, let start = pendingStart {
+            words.append(AyuLyricWord(text: pending, start: start, end: max(start + 0.2, lineEnd)))
+        }
+        return words.isEmpty ? nil : words
+    }
+
+    static func parseLRC(_ text: String, duration: Double) -> (lines: [AyuLyricLine], hasWordTiming: Bool)? {
+        var offset = 0.0
+        var entries: [(time: Double, body: String)] = []
+        for rawLine in text.components(separatedBy: .newlines) {
+            var rest = Substring(rawLine.trimmingCharacters(in: .whitespaces))
+            var times: [Double] = []
+            while rest.hasPrefix("["), let close = rest.firstIndex(of: "]") {
+                let tag = rest[rest.index(after: rest.startIndex) ..< close]
+                if let time = self.parseTimestamp(tag) {
+                    times.append(time)
+                } else if tag.lowercased().hasPrefix("offset:"), let value = Double(tag.dropFirst(7).trimmingCharacters(in: .whitespaces)) {
+                    offset = value / 1000.0
+                }
+                rest = rest[rest.index(after: close)...]
+            }
+            for time in times {
+                entries.append((max(0.0, time - offset), String(rest)))
+            }
+        }
+        guard entries.count >= 2 else {
+            return nil
+        }
+        entries.sort(by: { $0.time < $1.time })
+        let songEnd = max(duration, (entries.last?.time ?? 0.0) + 4.0)
+        var lines: [AyuLyricLine] = []
+        var hasWordTiming = false
+        if let first = entries.first(where: { !$0.body.trimmingCharacters(in: .whitespaces).isEmpty }), first.time >= 4.5 {
+            lines.append(AyuLyricLine(start: 0.6, end: first.time - 0.2, words: [], isInterlude: true))
+        }
+        for index in 0 ..< entries.count {
+            let entry = entries[index]
+            let body = entry.body.trimmingCharacters(in: .whitespaces)
+            let nextStart = index + 1 < entries.count ? entries[index + 1].time : songEnd
+            if body.isEmpty {
+                if nextStart - entry.time >= 4.5 && index + 1 < entries.count {
+                    lines.append(AyuLyricLine(start: entry.time, end: nextStart - 0.2, words: [], isInterlude: true))
+                }
+                continue
+            }
+            let plainBody = body.replacingOccurrences(of: "<[0-9:.,]+>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            let letters = Double(plainBody.count)
+            let natural = max(1.4, letters * 0.075 + 0.7)
+            let gap = nextStart - entry.time
+            var lineEnd = gap > natural + 4.5 ? entry.time + natural : nextStart
+            var words: [AyuLyricWord]
+            if let enhanced = self.parseEnhanced(body, lineStart: entry.time, lineEnd: nextStart) {
+                words = enhanced
+                hasWordTiming = true
+                if let last = enhanced.last {
+                    lineEnd = min(nextStart, max(last.end, entry.time + 0.3))
+                }
+            } else {
+                words = self.estimateWords(plainBody, start: entry.time, end: lineEnd)
+            }
+            if words.isEmpty {
+                continue
+            }
+            if let last = words.last, last.end > lineEnd {
+                words[words.count - 1] = AyuLyricWord(text: last.text, start: last.start, end: lineEnd)
+            }
+            lines.append(AyuLyricLine(start: entry.time, end: lineEnd, words: words, isInterlude: false))
+            if index + 1 < entries.count, nextStart - lineEnd >= 4.5, !entries[index + 1].body.trimmingCharacters(in: .whitespaces).isEmpty {
+                lines.append(AyuLyricLine(start: lineEnd + 0.1, end: nextStart - 0.2, words: [], isInterlude: true))
+            }
+        }
+        guard lines.contains(where: { !$0.isInterlude }) else {
+            return nil
+        }
+        return (lines, hasWordTiming)
+    }
+
+    static func parsePlain(_ text: String) -> [AyuLyricLine] {
+        var lines: [AyuLyricLine] = []
+        for rawLine in text.components(separatedBy: .newlines) {
+            let body = rawLine.replacingOccurrences(of: "\\[[0-9:.,]+\\]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            if body.isEmpty {
+                continue
+            }
+            let words = self.splitWords(body).map { AyuLyricWord(text: $0, start: 0.0, end: 0.0) }
+            lines.append(AyuLyricLine(start: 0.0, end: 0.0, words: words, isInterlude: false))
+        }
+        return lines
+    }
+}

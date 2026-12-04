@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CoreImage
+import Display
 
 private let ayuBackgroundQueue = DispatchQueue(label: "ayu.player.background", qos: .userInitiated)
 private let ayuBackgroundContext = CIContext(options: [.useSoftwareRenderer: false])

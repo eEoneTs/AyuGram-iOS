@@ -244,9 +244,11 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.initialOrder = initialOrder
         self.playlistLocation = playlistLocation
         self.parentNavigationController = parentNavigationController
-        self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        self.locale = self.presentationData.strings.baseLanguageCode
-        self.scrubber = AyuPlayerScrubber(losslessText: i18n("Ayu.Player.Lossless", self.presentationData.strings.baseLanguageCode))
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let locale = presentationData.strings.baseLanguageCode
+        self.presentationData = presentationData
+        self.locale = locale
+        self.scrubber = AyuPlayerScrubber(losslessText: i18n("Ayu.Player.Lossless", locale))
 
         super.init(navigationBarPresentationData: nil)
 

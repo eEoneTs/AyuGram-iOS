@@ -541,7 +541,11 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             present(textAlertController(context: context, title: nil, text: i18n("Ayu.SessionLogEmpty", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
             return
         }
-        let activity = UIActivityViewController(activityItems: [URL(fileURLWithPath: path)], applicationActivities: nil)
+        var items: [Any] = [URL(fileURLWithPath: path)]
+        if let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first, let files = try? FileManager.default.contentsOfDirectory(at: library.appendingPathComponent("ayu-diagnostics", isDirectory: true), includingPropertiesForKeys: nil) {
+            items.append(contentsOf: files.filter { $0.pathExtension == "json" }.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }).prefix(12).map { $0 as Any })
+        }
+        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let view = window.viewController?.view {
             activity.popoverPresentationController?.sourceView = view
             activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))

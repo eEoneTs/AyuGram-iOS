@@ -481,6 +481,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         //
         
+        AyuGramRenderGate.install()
         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
         let ayuSnowOverlay = AyuGramEffectsView()
         ayuSnowOverlay.frame = window.bounds

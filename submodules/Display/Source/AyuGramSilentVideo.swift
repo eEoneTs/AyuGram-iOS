@@ -38,18 +38,46 @@ final class AyuGramSilentVideoRenderer {
     private var loopStartTimestamp: CMTime?
     private var loopHasFrames = false
     private var notifiedFirstFrame = false
+    private var wantsPlayback = false
+    private var gateObserver: NSObjectProtocol?
 
     init(url: URL) {
         self.asset = AVURLAsset(url: url)
         self.layer.videoGravity = .resizeAspectFill
+        self.gateObserver = AyuGramRenderGate.observe({ [weak self] isSuspended in
+            guard let self, self.wantsPlayback else {
+                return
+            }
+            if isSuspended {
+                self.stopDecoding()
+            } else {
+                self.startDecoding()
+            }
+        })
     }
 
     deinit {
+        if let gateObserver = self.gateObserver {
+            NotificationCenter.default.removeObserver(gateObserver)
+        }
         self.timer?.cancel()
         self.reader?.cancelReading()
     }
 
     func start() {
+        self.wantsPlayback = true
+        if AyuGramRenderGate.isSuspended {
+            return
+        }
+        self.startDecoding()
+    }
+
+    func stop() {
+        self.wantsPlayback = false
+        self.stopDecoding()
+    }
+
+    private func startDecoding() {
         if self.layer.status == .failed {
             self.layer.flush()
         }
@@ -66,7 +94,7 @@ final class AyuGramSilentVideoRenderer {
         }
     }
 
-    func stop() {
+    private func stopDecoding() {
         self.queue.async { [weak self] in
             guard let self else { return }
             self.timer?.cancel()

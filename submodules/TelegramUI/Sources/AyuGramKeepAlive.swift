@@ -377,6 +377,8 @@ private final class AyuGramBatteryJournal {
 final class AyuGramKeepAlive {
     private let updated: (Bool) -> Void
     private let journal = AyuGramBatteryJournal()
+    private let heatGuard = AyuGramHeatGuard()
+    private var heatPaused = false
     private let audio: AyuGramAudioKeepAlive
     private let location: AyuGramLocationKeepAlive
 
@@ -405,6 +407,13 @@ final class AyuGramKeepAlive {
         self.location.availabilityUpdated = { [weak self] in
             self?.apply()
         }
+        self.heatGuard.emergency = { [weak self] _ in
+            guard let self, !self.inForeground else {
+                return
+            }
+            self.heatPaused = true
+            self.apply()
+        }
         self.observers.append(NotificationCenter.default.addObserver(forName: AyuGramBackgroundMode.didChange, object: nil, queue: .main, using: { [weak self] _ in
             guard let self else {
                 return
@@ -432,6 +441,10 @@ final class AyuGramKeepAlive {
             return
         }
         self.inForeground = inForeground
+        self.heatGuard.update(inForeground: inForeground)
+        if inForeground {
+            self.heatPaused = false
+        }
         self.journal.phaseChanged(inForeground: inForeground, mode: self.mode)
         if inForeground {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [AyuGramBackgroundNotifier.terminatedIdentifier])
@@ -454,9 +467,9 @@ final class AyuGramKeepAlive {
     }
 
     private func apply() {
-        let inBackground = !self.inForeground
+        let inBackground = !self.inForeground && !self.heatPaused
         let usesLocation = self.mode.usesLocation
-        self.location.update(enabled: usesLocation, wanted: inBackground)
+        self.location.update(enabled: usesLocation && !self.heatPaused, wanted: inBackground)
         let locationAvailable = usesLocation && self.location.isAvailable
         let usesAudio = self.mode.usesAudio || (usesLocation && !locationAvailable)
         self.audio.update(wanted: inBackground && usesAudio, telegramAudioActive: self.telegramAudioActive)

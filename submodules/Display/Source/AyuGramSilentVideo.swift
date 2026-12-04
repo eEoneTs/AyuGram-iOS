@@ -49,18 +49,30 @@ final class AyuGramSilentVideoRenderer {
 
     private static var isBlockedByPower: Bool {
         let info = ProcessInfo.processInfo
-        return info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        #if os(iOS)
+        if info.isLowPowerModeEnabled {
+            return true
+        }
+        #endif
+        return info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     }
 
     init(url: URL) {
         self.asset = AVURLAsset(url: url)
         self.layer.videoGravity = .resizeAspectFill
         let center = NotificationCenter.default
+        #if os(iOS)
         let names: [Notification.Name] = [
             AyuGramSilentVideoGate.didChange,
             ProcessInfo.thermalStateDidChangeNotification,
             Notification.Name.NSProcessInfoPowerStateDidChange
         ]
+        #else
+        let names: [Notification.Name] = [
+            AyuGramSilentVideoGate.didChange,
+            ProcessInfo.thermalStateDidChangeNotification
+        ]
+        #endif
         for name in names {
             self.observers.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
                 guard let self, self.wantsPlayback else {

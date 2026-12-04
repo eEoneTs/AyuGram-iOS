@@ -177,6 +177,37 @@ enum AyuLyricsParser {
         return text.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init).filter { !$0.isEmpty }
     }
 
+    static func syllableCount(_ text: String) -> Int {
+        let vowels = Set("aeiouyаеёиоуыэюяіїєáéíóúàèìòùâêîôûäëïöüæøåœ".unicodeScalars)
+        var total = 0
+        for token in self.splitWords(text.lowercased()) {
+            var count = 0
+            var previousVowel = false
+            var ideographs = 0
+            for scalar in token.unicodeScalars {
+                if (0x3040 ... 0x30FF).contains(scalar.value) || (0x4E00 ... 0x9FFF).contains(scalar.value) || (0xAC00 ... 0xD7AF).contains(scalar.value) {
+                    ideographs += 1
+                    previousVowel = false
+                    continue
+                }
+                let isVowel = vowels.contains(scalar)
+                if isVowel && !previousVowel {
+                    count += 1
+                }
+                previousVowel = isVowel
+            }
+            let hasLetters = token.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) })
+            total += max(hasLetters ? 1 : 0, count + ideographs)
+        }
+        return total
+    }
+
+    static func naturalDuration(_ text: String) -> Double {
+        let syllables = Double(self.syllableCount(text))
+        let words = Double(self.splitWords(text).count)
+        return min(9.0, max(1.1, syllables * 0.24 + words * 0.04 + 0.45))
+    }
+
     static func estimateWords(_ text: String, start: Double, end: Double) -> [AyuLyricWord] {
         let tokens = self.splitWords(text)
         guard !tokens.isEmpty else {
@@ -184,7 +215,8 @@ enum AyuLyricsParser {
         }
         let weights = tokens.map { token -> Double in
             let letters = token.unicodeScalars.filter { CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) }.count
-            return Double(max(2, letters)) + 1.2
+            let syllables = self.syllableCount(token)
+            return Double(max(1, syllables)) * 1.6 + Double(max(1, letters)) * 0.18 + 0.5
         }
         let total = weights.reduce(0.0, +)
         let span = max(0.2, end - start)
@@ -321,10 +353,9 @@ enum AyuLyricsParser {
                 continue
             }
             let plainBody = body.replacingOccurrences(of: "<[0-9:.,]+>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-            let letters = Double(plainBody.count)
-            let natural = max(1.4, letters * 0.075 + 0.7)
+            let natural = self.naturalDuration(plainBody) * 1.25
             let gap = nextStart - entry.time
-            var lineEnd = gap > natural + 4.5 ? entry.time + natural : nextStart
+            var lineEnd = gap > natural + 0.6 ? entry.time + natural : nextStart
             var words: [AyuLyricWord]
             if let enhanced = self.parseEnhanced(body, lineStart: entry.time, lineEnd: nextStart) {
                 words = enhanced

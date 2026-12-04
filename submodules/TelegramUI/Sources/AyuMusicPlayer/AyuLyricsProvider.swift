@@ -142,8 +142,8 @@ final class AyuLyricsProvider {
                 value += 1.0
             } else if difference <= 6.0 {
                 value += 0.5
-            } else if AyuLyricsTempo.isPlausible(source: duration, audio: query.duration) && (query.isTempoShifted || self.similarity(query.searchTitle, title) >= 0.8) {
-                value += query.isTempoShifted ? 0.4 : 0.0
+            } else if query.isTempoShifted && AyuLyricsTempo.isPlausible(source: duration, audio: query.duration) {
+                value += 0.4
             } else if difference > 20.0 {
                 value -= 1.5
             }

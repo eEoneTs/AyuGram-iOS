@@ -115,15 +115,28 @@ jobs:
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           build-system/GGXcodeConfig.sh || exit 1
           GG_PATCHES_ONLY=1 build-system/GGBuild.sh || exit 1
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          python3 - <<'PY'
+          from pathlib import Path
+          rules = Path("build-system/bazel-rules/rules_apple/apple/internal/ios_rules.bzl")
+          text = rules.read_text()
+          guard = "    if platform_prerequisites.platform.is_device:\n        processor_partials.append(\n            partials.provisioning_profile_partial("
+          if guard not in text:
+              raise SystemExit("rules_apple profile guard not found")
+          rules.write_text(text.replace(guard, guard.replace("platform.is_device:", 'platform.is_device and "disable_legacy_signing" not in features:')))
+          rc = Path(".bazelrc")
+          rc.write_text(rc.read_text() + "\nbuild --action_env=PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\nbuild --//Telegram:disableProvisioningProfiles=true\nbuild --features=disable_legacy_signing\nbuild --experimental_ui_max_stdouterr_bytes=-1\nbuild --@build_bazel_rules_swift//swift:copt=-no-warnings-as-errors\n")
+          PY
           mkdir -p build-output/ipa
-          python3 -u build-system/Make/Make.py --overrideXcodeVersion \
-            --cacheDir ~/telegram-bazel-cache \
-            build \
-            --configurationPath build-system/ghostgram-configuration.json \
-            --codesigningInformationPath build-system/fake-codesigning \
-            --buildNumber="$BUILD_NUMBER" --configuration=release_arm64 \
+          COMMON=(--configurationPath build-system/ghostgram-configuration.json --xcodeManagedCodesigning --buildNumber="$BUILD_NUMBER")
+          python3 -u build-system/Make/Make.py --overrideXcodeVersion --cacheDir ~/telegram-bazel-cache \
+            generateProject "${COMMON[@]}" --disableProvisioningProfiles || exit 1
+          python3 -u build-system/Make/Make.py --overrideXcodeVersion --cacheDir ~/telegram-bazel-cache \
+            build "${COMMON[@]}" --configuration=release_arm64 \
             --outputBuildArtifactsPath build-output/ipa || exit 1
+          if [[ ! -f build-output/ipa/Telegram.ipa ]]; then
+            FOUND="$(ls bazel-bin/Telegram/*.ipa 2>/dev/null | head -1)"
+            [[ -n "$FOUND" ]] && cp "$FOUND" build-output/ipa/Telegram.ipa
+          fi
           [[ -f build-output/ipa/Telegram.ipa ]] || exit 1
           mv -f build-output/ipa/Telegram.ipa "build-output/ipa/Ghostgram-${APP_VERSION}-${BUILD_NUMBER}.ipa"
 

@@ -1122,6 +1122,14 @@
 "Ayu.Effects.GlassTuneInfo" = "Like the Liquid Glass setting on iPhone: tinted glass is denser and easier to read, clear glass lets more of the wallpaper through.";
 "Ayu.Power.Cap60" = "Limit to 60 Hz";
 "Ayu.Power.Cap60Info" = "AyuGram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
+"Ayu.Power.Section" = "Power saving";
+"Ayu.Power.Thermal" = "Adapt to heat";
+"Ayu.Power.ThermalInfo" = "When the iPhone gets warm, AyuGram lowers the frame rate and turns off blur, light effects and decorative motion. Off: full effects always.";
+"Ayu.Power.BackgroundPause" = "Pause in background";
+"Ayu.Power.BackgroundPauseInfo" = "While AyuGram stays awake in the background, silent videos, stickers and animations stop and media is not preloaded.";
+"Ayu.Power.HeatGuard" = "Overheat protection";
+"Ayu.Power.HeatGuardInfo" = "If the iPhone overheats or AyuGram uses a lot of CPU in the background, keep-alive pauses until you open the app.";
+"Ayu.Power.Footer" = "Everything here is on by default. Turning it off gives smoother visuals at the cost of heat and battery.";
 "Ayu.TerminatedNoticeToggle" = "Notify when AyuGram is closed";
 "Ayu.Page.Privacy" = "Ghost & privacy";
 "Ayu.Page.Chats" = "Chats & messages";
@@ -1251,6 +1259,8 @@
 "Ayu.AppleMusic.Open" = "Open in Music";
 "Ayu.MusicLinkCards" = "Music link cards";
 "Ayu.MusicLinkCardsInfo" = "Show rich music cards for SoundCloud, Spotify and Apple Music links in chats";
+"Ayu.MusicIsland" = "Player island on long press";
+"Ayu.MusicIslandInfo" = "Hold the music bar to expand it with playback controls, like Dynamic Island";
 "Ayu.MusicCard.Track" = "Track";
 "Ayu.MusicCard.Album" = "Album";
 "Ayu.MusicCard.Playlist" = "Playlist";

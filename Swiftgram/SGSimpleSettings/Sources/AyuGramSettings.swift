@@ -193,6 +193,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var legacyPlayer = false
     public var lyricsRomanization = true
     public var musicLinkCards = true
+    public var musicIsland = true
     /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
 
     public var sendsSilently: Bool {
@@ -230,6 +231,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.legacyPlayer = try container.decodeIfPresent(Bool.self, forKey: .legacyPlayer) ?? defaults.legacyPlayer
         self.lyricsRomanization = try container.decodeIfPresent(Bool.self, forKey: .lyricsRomanization) ?? defaults.lyricsRomanization
         self.musicLinkCards = try container.decodeIfPresent(Bool.self, forKey: .musicLinkCards) ?? defaults.musicLinkCards
+        self.musicIsland = try container.decodeIfPresent(Bool.self, forKey: .musicIsland) ?? defaults.musicIsland
     }
 }
 

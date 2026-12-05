@@ -164,6 +164,17 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
                     AyuSpotify.shared.pause()
                     GlobalControlPanelsContext.ayuDismissSpotifyPanel(uri: component.data.uri)
                 }
+                panel.longPressAction = { [weak self] in
+                    guard let self, let component = self.component, let controller = component.controller() else {
+                        return
+                    }
+                    AyuMusicIslandPresenter.shared.presentSpotify(
+                        hostController: controller,
+                        openPlayer: { [weak self] in
+                            self?.panel?.tapAction?()
+                        }
+                    )
+                }
                 panel.tapAction = { [weak self] in
                     guard let self, let component = self.component, let controller = component.controller() else {
                         return

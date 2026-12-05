@@ -15,8 +15,9 @@ public struct AyuSpotifyTrack: Equatable {
     public let isSaved: Bool
     public let isEpisode: Bool
     public let isAdvertisement: Bool
+    public let isExplicit: Bool
 
-    public init(uri: String, name: String, artist: String, album: String, durationMs: Int, isSaved: Bool, isEpisode: Bool, isAdvertisement: Bool) {
+    public init(uri: String, name: String, artist: String, album: String, durationMs: Int, isSaved: Bool, isEpisode: Bool, isAdvertisement: Bool, isExplicit: Bool = false) {
         self.uri = uri
         self.name = name
         self.artist = artist
@@ -25,6 +26,7 @@ public struct AyuSpotifyTrack: Equatable {
         self.isSaved = isSaved
         self.isEpisode = isEpisode
         self.isAdvertisement = isAdvertisement
+        self.isExplicit = isExplicit
     }
 }
 
@@ -962,8 +964,9 @@ public final class AyuSpotify {
         let contextURI = (contextObj?["uri"] as? String) ?? ""
         let contextTitle = album
         let disallows = ((json["actions"] as? [String: Any])?["disallows"] as? [String: Any]) ?? [:]
+        let isExplicit = (item["explicit"] as? Bool) ?? false
         let isSaved = self.savedCache[uri] ?? (self.spotifyState?.track.uri == uri ? (self.spotifyState?.track.isSaved ?? false) : false)
-        let track = AyuSpotifyTrack(uri: uri, name: name, artist: artist, album: album, durationMs: durationMs, isSaved: isSaved, isEpisode: isEpisode, isAdvertisement: isAd)
+        let track = AyuSpotifyTrack(uri: uri, name: name, artist: artist, album: album, durationMs: durationMs, isSaved: isSaved, isEpisode: isEpisode, isAdvertisement: isAd, isExplicit: isExplicit)
         return AyuSpotifyPlayerState(
             track: track,
             positionMs: positionMs,
@@ -999,7 +1002,7 @@ public final class AyuSpotify {
             self.savedCache[trackURI] = saved
             if let current = self.spotifyState, current.track.uri == trackURI, current.track.isSaved != saved {
                 let t = current.track
-                let updated = AyuSpotifyTrack(uri: t.uri, name: t.name, artist: t.artist, album: t.album, durationMs: t.durationMs, isSaved: saved, isEpisode: t.isEpisode, isAdvertisement: t.isAdvertisement)
+                let updated = AyuSpotifyTrack(uri: t.uri, name: t.name, artist: t.artist, album: t.album, durationMs: t.durationMs, isSaved: saved, isEpisode: t.isEpisode, isAdvertisement: t.isAdvertisement, isExplicit: t.isExplicit)
                 self.updateState(current.withTrack(updated))
             }
         })
@@ -1187,7 +1190,7 @@ public final class AyuSpotify {
             return
         }
         let track = state.track
-        let updated = AyuSpotifyTrack(uri: track.uri, name: track.name, artist: track.artist, album: track.album, durationMs: track.durationMs, isSaved: saved, isEpisode: track.isEpisode, isAdvertisement: track.isAdvertisement)
+        let updated = AyuSpotifyTrack(uri: track.uri, name: track.name, artist: track.artist, album: track.album, durationMs: track.durationMs, isSaved: saved, isEpisode: track.isEpisode, isAdvertisement: track.isAdvertisement, isExplicit: track.isExplicit)
         self.savedCache[track.uri] = saved
         self.updateState(state.withTrack(updated))
         if self.isRemoteConnected, let backend = self.backend {
@@ -1393,7 +1396,7 @@ public final class AyuSpotify {
         default:
             repeatMode = .off
         }
-        let track = AyuSpotifyTrack(uri: uri, name: item.title ?? "", artist: item.artist ?? item.albumArtist ?? "", album: item.albumTitle ?? "", durationMs: durationMs, isSaved: false, isEpisode: item.mediaType.contains(.podcast), isAdvertisement: false)
+        let track = AyuSpotifyTrack(uri: uri, name: item.title ?? "", artist: item.artist ?? item.albumArtist ?? "", album: item.albumTitle ?? "", durationMs: durationMs, isSaved: false, isEpisode: item.mediaType.contains(.podcast), isAdvertisement: false, isExplicit: item.isExplicitItem)
         if self.appleMusicArtworkKey != uri {
             self.appleMusicArtworkKey = uri
             if let image = item.artwork?.image(at: CGSize(width: 720.0, height: 720.0)) {

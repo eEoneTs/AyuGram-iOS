@@ -256,6 +256,34 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
                         component.context.sharedContext.mediaManager.playlistControl(.previous, type: component.data.kind)
                     })
                 }
+                panel.longPressAction = { [weak self] in
+                    self?.performAction({ [weak self] in
+                        guard let self, let component = self.component, let controller = component.controller() else {
+                            return
+                        }
+                        let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
+                        AyuMusicIslandPresenter.shared.presentTelegram(
+                            context: component.context,
+                            hostController: controller,
+                            data: component.data,
+                            strings: component.strings,
+                            nameDisplayOrder: presentationData.nameDisplayOrder,
+                            dateTimeFormat: presentationData.dateTimeFormat,
+                            openPlayer: { [weak self] in
+                                self?.panel?.tapAction?()
+                            },
+                            setRate: { [weak self] rate, changeType in
+                                self?.panel?.setRate?(rate, changeType)
+                            },
+                            playPrevious: { [weak self] in
+                                self?.panel?.playPrevious?()
+                            },
+                            playNext: { [weak self] in
+                                self?.panel?.playNext?()
+                            }
+                        )
+                    })
+                }
                 panel.tapAction = { [weak self] in
                     self?.performAction({ [weak self] in
                         guard let self, let component = self.component, let controller = component.controller(), let navigationController = controller.navigationController as? NavigationController else {

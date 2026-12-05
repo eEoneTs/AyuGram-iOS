@@ -15,7 +15,7 @@ import SGStrings
 import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, update, security, support, assistant, donate, pages
+    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, power, update, security, support, assistant, donate, pages
 }
 
 private enum AyuScreenPage: Equatable {
@@ -35,7 +35,7 @@ private enum AyuScreenPage: Equatable {
         case .ai:
             return [.assistant]
         case .client:
-            return [.client]
+            return [.client, .power]
         case .security:
             return [.security]
         case .support:
@@ -72,7 +72,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
 }
 
 private enum AyuScreenLink: Equatable {
@@ -319,10 +319,16 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 638, section: .client, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
     entries.append(.toggle(id: 641, section: .client, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
     entries.append(.toggle(id: 643, section: .client, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
-    if UIScreen.main.maximumFramesPerSecond > 60 {
-        entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
-    }
+    entries.append(.toggle(id: 644, section: .client, key: .musicIsland, symbol: "waveform.circle.fill", tint: .indigo, title: s("Ayu.MusicIsland"), subtitle: s("Ayu.MusicIslandInfo"), value: extra.musicIsland, enabled: true))
     entries.append(.footer(id: 650, section: .client, text: s("Ayu.LocalOnly")))
+    entries.append(.header(id: 651, section: .power, text: s("Ayu.Power.Section")))
+    if UIScreen.main.maximumFramesPerSecond > 60 {
+        entries.append(.toggle(id: 652, section: .power, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
+    }
+    entries.append(.toggle(id: 653, section: .power, key: .thermalAdaptive, symbol: "thermometer.medium", tint: .orange, title: s("Ayu.Power.Thermal"), subtitle: s("Ayu.Power.ThermalInfo"), value: AyuGramPower.thermalAdaptive, enabled: true))
+    entries.append(.toggle(id: 654, section: .power, key: .backgroundPause, symbol: "pause.circle.fill", tint: .blue, title: s("Ayu.Power.BackgroundPause"), subtitle: s("Ayu.Power.BackgroundPauseInfo"), value: AyuGramPower.backgroundPause, enabled: true))
+    entries.append(.toggle(id: 655, section: .power, key: .heatGuard, symbol: "flame.fill", tint: .red, title: s("Ayu.Power.HeatGuard"), subtitle: s("Ayu.Power.HeatGuardInfo"), value: AyuGramPower.heatGuard, enabled: true))
+    entries.append(.footer(id: 656, section: .power, text: s("Ayu.Power.Footer")))
 
     let security = AyuGramSecurity.shared
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
@@ -380,6 +386,15 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .cap60:
         AyuGramPower.cap60 = value
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .thermalAdaptive:
+        AyuGramPower.thermalAdaptive = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .backgroundPause:
+        AyuGramPower.backgroundPause = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
+    case .heatGuard:
+        AyuGramPower.heatGuard = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .scriptGuard: AyuGramLinkSafety.scriptGuard = value
     case .sessionGuard: AyuGramLinkSafety.sessionGuard = value
     case .assistantBubble: settings.updateExtra { $0.assistantBubble = value }
@@ -409,6 +424,8 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         settings.updateExtra { $0.lyricsRomanization = value }
     case .musicLinkCards:
         settings.updateExtra { $0.musicLinkCards = value }
+    case .musicIsland:
+        settings.updateExtra { $0.musicIsland = value }
     case .appleMusic:
         AyuSpotify.shared.isAppleMusicEnabled = value
     case .chatListV2:
@@ -846,6 +863,9 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("localpremium", .premium, "Ayu.LocalPremium", false),
     ("anonymousstats", .anonymousStats, "Ayu.AnonymousStats", false),
     ("cap60", .cap60, "Ayu.Power.Cap60", false),
+    ("thermaladaptive", .thermalAdaptive, "Ayu.Power.Thermal", false),
+    ("backgroundpause", .backgroundPause, "Ayu.Power.BackgroundPause", false),
+    ("heatguard", .heatGuard, "Ayu.Power.HeatGuard", false),
     ("checklinks", .checkLinks, "Ayu.Guard.CheckLinks", false),
     ("scriptguard", .scriptGuard, "Ayu.Guard.Script", false),
     ("sessionguard", .sessionGuard, "Ayu.Guard.Session", false),
@@ -854,6 +874,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("legacyplayer", .legacyPlayer, "Ayu.LegacyPlayer", false),
     ("romanization", .lyricsRomanization, "Ayu.LyricsRomanization", false),
     ("musiclinkcards", .musicLinkCards, "Ayu.MusicLinkCards", false),
+    ("musicisland", .musicIsland, "Ayu.MusicIsland", false),
     ("applemusic", .appleMusic, "Ayu.AppleMusic", false),
     ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
 ]

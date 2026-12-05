@@ -1117,6 +1117,14 @@
 "Ayu.Effects.GlassTuneInfo" = "Как в настройках Liquid Glass на iPhone: тонированное стекло плотнее и читаемее, прозрачное сильнее пропускает обои.";
 "Ayu.Power.Cap60" = "Ограничить 60 Гц";
 "Ayu.Power.Cap60Info" = "Анимации и прокрутка списков AyuGram работают на 60 кадрах вместо 120. Меньше нагрев и расход заряда на экранах ProMotion.";
+"Ayu.Power.Section" = "Энергосбережение";
+"Ayu.Power.Thermal" = "Подстройка под нагрев";
+"Ayu.Power.ThermalInfo" = "Когда iPhone нагревается, AyuGram снижает частоту кадров и отключает размытие, световые эффекты и декоративную анимацию. Выключено: все эффекты всегда.";
+"Ayu.Power.BackgroundPause" = "Пауза в фоне";
+"Ayu.Power.BackgroundPauseInfo" = "Пока AyuGram работает в фоне, беззвучные видео, стикеры и анимации стоят, а медиа не подгружаются заранее.";
+"Ayu.Power.HeatGuard" = "Защита от перегрева";
+"Ayu.Power.HeatGuardInfo" = "Если iPhone перегревается или AyuGram сильно грузит процессор в фоне, работа в фоне приостанавливается до открытия приложения.";
+"Ayu.Power.Footer" = "Всё здесь включено по умолчанию. Если выключить, анимации будут плавнее, но телефон сильнее греется и быстрее садится.";
 "Ayu.TerminatedNoticeToggle" = "Уведомлять, что AyuGram закрыт";
 "Ayu.Page.Privacy" = "Призрак и приватность";
 "Ayu.Page.Chats" = "Чаты и сообщения";
@@ -1246,6 +1254,8 @@
 "Ayu.AppleMusic.Open" = "Открыть в «Музыке»";
 "Ayu.MusicLinkCards" = "Музыкальные карточки ссылок";
 "Ayu.MusicLinkCardsInfo" = "Показывать музыкальные карточки вместо обычного превью для ссылок SoundCloud, Spotify и Apple Music";
+"Ayu.MusicIsland" = "Остров плеера по удержанию";
+"Ayu.MusicIslandInfo" = "Удержание плашки музыки раскрывает её с управлением, как Dynamic Island";
 "Ayu.MusicCard.Track" = "Трек";
 "Ayu.MusicCard.Album" = "Альбом";
 "Ayu.MusicCard.Playlist" = "Плейлист";

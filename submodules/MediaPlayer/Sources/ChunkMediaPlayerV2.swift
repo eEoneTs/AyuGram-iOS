@@ -403,10 +403,46 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         })
     }
 
+    private var videoRecoveryNotBefore: Double = 0.0
+
+    private func recoverVideoRendererIfNeeded() {
+        let failed: Bool
+        let requiresFlush: Bool
+        let error: Error?
+        if #available(iOS 17.0, *) {
+            let renderer = self.videoRenderer.sampleBufferRenderer
+            failed = renderer.status == .failed
+            requiresFlush = renderer.requiresFlushToResumeDecoding
+            error = renderer.error
+        } else {
+            failed = self.videoRenderer.status == .failed
+            requiresFlush = self.videoRenderer.requiresFlushToResumeDecoding
+            error = self.videoRenderer.error
+        }
+        if !failed && !requiresFlush {
+            return
+        }
+        let now = CACurrentMediaTime()
+        if now < self.videoRecoveryNotBefore {
+            return
+        }
+        self.videoRecoveryNotBefore = now + 1.0
+        AyuGramSessionLog.log("video: renderer \(failed ? "failed" : "interrupted"), \(error.map { String(describing: $0) } ?? "no error"), thermal \(ProcessInfo.processInfo.thermalState.rawValue); restarting")
+        if #available(iOS 17.0, *) {
+            self.videoRenderer.sampleBufferRenderer.flush()
+        } else {
+            self.videoRenderer.flush()
+        }
+        let timestamp = self.pendingSeekTimestamp ?? self.renderSynchronizer.currentTime().seconds
+        self.seek(timestamp: timestamp.isFinite ? timestamp : 0.0, play: nil, notify: false, force: true)
+    }
+
     private func updateInternalState() {
         defer {
             self.updateTimerState()
         }
+
+        self.recoverVideoRendererIfNeeded()
 
         if self.isSoundEnabled && self.hasSound {
             if self.audioSessionDisposable == nil {

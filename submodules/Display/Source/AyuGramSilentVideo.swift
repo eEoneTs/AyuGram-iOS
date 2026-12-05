@@ -99,7 +99,7 @@ final class AyuGramSilentVideoRenderer {
     }
 
     private func startDecoding() {
-        if self.layer.status == .failed {
+        if self.layer.status == .failed || self.layer.requiresFlushToResumeDecoding {
             self.layer.flush()
         }
         self.queue.async { [weak self] in
@@ -249,7 +249,7 @@ final class AyuGramSilentVideoRenderer {
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.wantsPlayback else { return }
-            if self.layer.status == .failed {
+            if self.layer.status == .failed || self.layer.requiresFlushToResumeDecoding {
                 self.layer.flush()
             }
             guard self.layer.isReadyForMoreMediaData else { return }

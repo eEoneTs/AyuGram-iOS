@@ -12,6 +12,8 @@ import PresentationDataUtils
 import UndoUI
 import PromptUI
 import ZipArchive
+import AVFoundation
+import UniformTypeIdentifiers
 import SGSimpleSettings
 import SGStrings
 
@@ -27,6 +29,11 @@ public struct AyuGramPluginInfo: Codable, Equatable {
     public var domains: [String]
     public var enabled: Bool
     public var installedAt: Double
+    public var kind: String?
+
+    public var isPython: Bool {
+        return self.kind == ayuGramPythonKind
+    }
 }
 
 public struct AyuGramPluginMenuItem: Equatable {
@@ -215,6 +222,18 @@ private func ayuGramPluginParseArgs(_ json: String) -> [Any] {
     return value
 }
 
+private func ayuGramPluginEncodeArray(_ values: [Int]) -> String {
+    return "[" + values.map { String($0) }.joined(separator: ",") + "]"
+}
+
+private func ayuGramPluginJSONValue(_ value: Any) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed]) else {
+        return "null"
+    }
+    let text = String(decoding: data, as: UTF8.self)
+    return String(text.dropFirst().dropLast())
+}
+
 private func ayuGramPluginEncode(_ object: Any) -> String {
     guard JSONSerialization.isValidJSONObject(object), let data = try? JSONSerialization.data(withJSONObject: object) else {
         return "{}"
@@ -250,6 +269,11 @@ final class AyuGramPluginRuntime {
     private(set) var subscriptions = Set<String>()
     private var kvStore: [String: Any] = [:]
     weak var manager: AyuGramPluginManager?
+    private let jobLock = NSLock()
+    private var jobs: [() -> Void] = []
+    private var blocking = 0
+    private var stopped = false
+    private(set) var hasSettings = false
 
     init(info: AyuGramPluginInfo, directory: URL, manager: AyuGramPluginManager) {
         self.info = info
@@ -267,7 +291,220 @@ final class AyuGramPluginRuntime {
         return self.info.permissions.contains(permission)
     }
 
+    func perform(_ block: @escaping () -> Void) {
+        self.jobLock.lock()
+        if self.blocking > 0 {
+            self.jobs.append(block)
+            self.jobLock.unlock()
+            return
+        }
+        self.jobLock.unlock()
+        self.queue.async {
+            block()
+        }
+    }
+
+    private func drainJobs() {
+        while true {
+            self.jobLock.lock()
+            if self.jobs.isEmpty {
+                self.jobLock.unlock()
+                return
+            }
+            let next = self.jobs.removeFirst()
+            self.jobLock.unlock()
+            next()
+        }
+    }
+
+    private func blockWhile(deadline: Double, until done: () -> Bool) {
+        self.jobLock.lock()
+        self.blocking += 1
+        self.jobLock.unlock()
+        while !done() && CFAbsoluteTimeGetCurrent() < deadline && !self.stopped {
+            self.drainJobs()
+            let remaining = deadline - CFAbsoluteTimeGetCurrent()
+            if remaining > 0 {
+                Thread.sleep(forTimeInterval: min(0.03, remaining))
+            }
+        }
+        self.drainJobs()
+        self.jobLock.lock()
+        self.blocking -= 1
+        let pending = self.blocking == 0 ? self.jobs : []
+        if self.blocking == 0 {
+            self.jobs.removeAll()
+        }
+        self.jobLock.unlock()
+        for job in pending {
+            self.queue.async {
+                job()
+            }
+        }
+    }
+
+    private func installTimer(_ native: JSValue?) {
+        let timerBlock: @convention(block) (Double, String) -> Void = { [weak self] ms, id in
+            guard let self else {
+                return
+            }
+            self.queue.asyncAfter(deadline: .now() + max(0.0, ms) / 1000.0, execute: { [weak self] in
+                self?.perform { [weak self] in
+                    self?.context?.objectForKeyedSubscript("__ayuTimer")?.call(withArguments: [id])
+                }
+            })
+        }
+        native?.setObject(timerBlock, forKeyedSubscript: "timer" as NSString)
+    }
+
+    private func installPythonNatives(_ native: JSValue?) {
+        let sleepBlock: @convention(block) (Double) -> Void = { [weak self] ms in
+            guard let self, ms > 0 else {
+                return
+            }
+            self.blockWhile(deadline: CFAbsoluteTimeGetCurrent() + min(ms, 3_600_000.0) / 1000.0, until: { false })
+        }
+        let httpBlock: @convention(block) (String) -> String = { [weak self] json in
+            guard let self else {
+                return "{\"error\":\"unloaded\"}"
+            }
+            return self.httpSync(json)
+        }
+        native?.setObject(sleepBlock, forKeyedSubscript: "sleep" as NSString)
+        native?.setObject(httpBlock, forKeyedSubscript: "http" as NSString)
+    }
+
+    private func httpSync(_ json: String) -> String {
+        guard self.has("network.client"), let data = json.data(using: .utf8), let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let text = request["url"] as? String, let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http", let host = url.host?.lowercased(), ayuGramPluginDomainAllowed(host: host, domains: self.info.domains) else {
+            return ayuGramPluginEncode(["error": "this address is not allowed for the plugin"])
+        }
+        let timeout = min(120.0, max(1.0, (request["timeout"] as? NSNumber)?.doubleValue ?? 30.0))
+        var urlRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        urlRequest.httpMethod = (request["method"] as? String)?.uppercased() ?? "GET"
+        if let headers = request["headers"] as? [String: Any] {
+            for (key, value) in headers {
+                urlRequest.setValue("\(value)", forHTTPHeaderField: key)
+            }
+        }
+        if let body = request["body"] as? String {
+            urlRequest.httpBody = body.data(using: .utf8)
+        } else if let body = request["body64"] as? String {
+            urlRequest.httpBody = Data(base64Encoded: body)
+        }
+        if urlRequest.value(forHTTPHeaderField: "User-Agent") == nil {
+            urlRequest.setValue("python-requests/2.32.0", forHTTPHeaderField: "User-Agent")
+        }
+        let lock = NSLock()
+        var result: [String: Any]?
+        URLSession.shared.dataTask(with: urlRequest, completionHandler: { data, response, error in
+            var value: [String: Any] = [:]
+            if let error {
+                value["error"] = error.localizedDescription
+            } else {
+                let http = response as? HTTPURLResponse
+                var headers: [String: String] = [:]
+                for (key, item) in http?.allHeaderFields ?? [:] {
+                    headers["\(key)".lowercased()] = "\(item)"
+                }
+                value["status"] = http?.statusCode ?? 0
+                value["headers"] = headers
+                value["url"] = response?.url?.absoluteString ?? text
+                let body = (data ?? Data()).prefix(24 * 1024 * 1024)
+                if let string = String(data: body, encoding: .utf8) {
+                    value["text"] = string
+                } else {
+                    value["body64"] = body.base64EncodedString()
+                }
+            }
+            lock.lock()
+            result = value
+            lock.unlock()
+        }).resume()
+        self.blockWhile(deadline: CFAbsoluteTimeGetCurrent() + timeout + 5.0, until: {
+            lock.lock()
+            defer {
+                lock.unlock()
+            }
+            return result != nil
+        })
+        lock.lock()
+        let final = result ?? ["error": "The request timed out."]
+        lock.unlock()
+        return ayuGramPluginEncode(final)
+    }
+
+    var filesRoot: URL {
+        return self.directory.appendingPathComponent("files", isDirectory: true)
+    }
+
+    func fileURL(_ value: Any?) -> URL? {
+        guard let text = value as? String, !text.isEmpty else {
+            return nil
+        }
+        let parts = text.split(separator: "/").map(String.init).filter { !$0.isEmpty && $0 != "." && $0 != ".." }
+        var url = self.filesRoot
+        for part in parts {
+            url = url.appendingPathComponent(part)
+        }
+        return url
+    }
+
+    private func fileCall(method: String, args: [Any]) -> String {
+        let manager = FileManager.default
+        guard let url = self.fileURL(args.first) else {
+            if method == "fs.list" {
+                try? manager.createDirectory(at: self.filesRoot, withIntermediateDirectories: true)
+                return ayuGramPluginJSON((try? manager.contentsOfDirectory(atPath: self.filesRoot.path)) ?? [])
+            }
+            return ayuGramPluginError("bad path")
+        }
+        switch method {
+        case "fs.read":
+            guard let data = try? Data(contentsOf: url) else {
+                return ayuGramPluginJSON(nil)
+            }
+            return ayuGramPluginJSON(data.base64EncodedString())
+        case "fs.write":
+            guard let text = args.count > 1 ? args[1] as? String : nil, let data = Data(base64Encoded: text), data.count <= 64 * 1024 * 1024 else {
+                return ayuGramPluginError("bad data")
+            }
+            let append = args.count > 2 ? args[2] as? Bool ?? false : false
+            try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if append, let handle = try? FileHandle(forWritingTo: url) {
+                handle.seekToEndOfFile()
+                handle.write(data)
+                handle.closeFile()
+            } else {
+                do {
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    return ayuGramPluginError(error.localizedDescription)
+                }
+            }
+            return ayuGramPluginJSON(true)
+        case "fs.stat":
+            var isDirectory: ObjCBool = false
+            let exists = manager.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            let size = ((try? manager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
+            return ayuGramPluginJSON(["exists": exists, "dir": isDirectory.boolValue, "size": size])
+        case "fs.list":
+            return ayuGramPluginJSON((try? manager.contentsOfDirectory(atPath: url.path)) ?? [])
+        case "fs.delete":
+            try? manager.removeItem(at: url)
+            return ayuGramPluginJSON(true)
+        case "fs.mkdir":
+            try? manager.createDirectory(at: url, withIntermediateDirectories: true)
+            return ayuGramPluginJSON(true)
+        default:
+            return ayuGramPluginError("unknown method " + method)
+        }
+    }
+
     func start(source: String) {
+        if self.info.isPython {
+            self.startPython(source: source)
+            return
+        }
         self.queue.async {
             self.loadStore()
             let context: JSContext = JSContext()
@@ -294,14 +531,124 @@ final class AyuGramPluginRuntime {
             native?.setObject(callBlock, forKeyedSubscript: "call" as NSString)
             native?.setObject(asyncBlock, forKeyedSubscript: "callAsync" as NSString)
             native?.setObject(logBlock, forKeyedSubscript: "log" as NSString)
+            self.installTimer(native)
             context.setObject(native, forKeyedSubscript: "__ayu" as NSString)
             context.evaluateScript(ayuGramPluginPrelude)
+            context.evaluateScript("(function(g){var n=g.__ayu,t={},s=0;g.setTimeout=function(f,ms){var id=++s;t[id]={f:f,a:Array.prototype.slice.call(arguments,2)};n.timer(Math.max(0,ms||0),String(id));return id;};g.clearTimeout=function(id){delete t[id];};g.__ayuTimer=function(id){var x=t[id];if(!x){return;}delete t[id];try{x.f.apply(null,x.a);}catch(e){n.log('error',String(e));}};})(globalThis);")
             self.context = context
             context.evaluateScript(source, withSourceURL: self.directory.appendingPathComponent("main.js"))
         }
     }
 
+    private func startPython(source: String) {
+        self.queue.async {
+            let engine = AyuGramPythonEngine.shared
+            guard engine.isAvailable, let env = engine.env, let brython = engine.brython, let stdlib = engine.stdlib, let host = engine.host, let modules = engine.modules else {
+                self.manager?.appendLog(pluginId: self.info.id, level: "error", text: "Python engine is missing from this build")
+                return
+            }
+            self.loadStore()
+            let started = CFAbsoluteTimeGetCurrent()
+            let context: JSContext = JSContext()
+            context.name = self.info.name
+            context.exceptionHandler = { [weak self] _, exception in
+                self?.manager?.appendLog(pluginId: self?.info.id ?? "", level: "error", text: exception?.toString() ?? "exception")
+            }
+            let native = JSValue(newObjectIn: context)
+            let callBlock: @convention(block) (String, String) -> String = { [weak self] method, args in
+                guard let self else {
+                    return ayuGramPluginError("unloaded")
+                }
+                return self.callSync(method: method, args: ayuGramPluginParseArgs(args))
+            }
+            let asyncBlock: @convention(block) (String, String, String) -> Void = { [weak self] method, args, callbackId in
+                self?.callAsync(method: method, args: ayuGramPluginParseArgs(args), callbackId: callbackId)
+            }
+            let logBlock: @convention(block) (String, String) -> Void = { [weak self] level, text in
+                guard let self else {
+                    return
+                }
+                self.manager?.appendLog(pluginId: self.info.id, level: level, text: text)
+            }
+            native?.setObject(callBlock, forKeyedSubscript: "call" as NSString)
+            native?.setObject(asyncBlock, forKeyedSubscript: "callAsync" as NSString)
+            native?.setObject(logBlock, forKeyedSubscript: "log" as NSString)
+            self.installTimer(native)
+            self.installPythonNatives(native)
+            context.setObject(native, forKeyedSubscript: "__ayu" as NSString)
+            self.context = context
+            context.evaluateScript(env)
+            context.evaluateScript(brython)
+            context.evaluateScript(stdlib)
+            context.evaluateScript(host)
+            let cache = engine.cache()
+            let boot = context.objectForKeyedSubscript("__ayuPyBoot")?.call(withArguments: [modules, cache.text])?.toString() ?? ""
+            guard boot == "ok" else {
+                self.manager?.appendLog(pluginId: self.info.id, level: "error", text: "Python engine failed to start")
+                return
+            }
+            let meta = ayuGramPluginEncode(["id": self.info.id, "name": self.info.name, "file": self.info.id + ".plugin"])
+            let raw = context.objectForKeyedSubscript("__ayuPyLoad")?.call(withArguments: [source, meta])?.toString() ?? ""
+            let elapsed = Int((CFAbsoluteTimeGetCurrent() - started) * 1000.0)
+            if let data = raw.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if object["ok"] as? Bool == true {
+                    self.manager?.appendLog(pluginId: self.info.id, level: "info", text: "Python plugin started in \(elapsed) ms")
+                } else {
+                    self.manager?.appendLog(pluginId: self.info.id, level: "error", text: "Plugin failed to load: " + ((object["error"] as? String) ?? "unknown error"))
+                }
+            }
+            if let snapshot = context.objectForKeyedSubscript("__ayuPyCacheSnapshot")?.call(withArguments: [cache.known])?.toString(), !snapshot.isEmpty, snapshot != "undefined" {
+                DispatchQueue.global(qos: .utility).async {
+                    engine.merge(snapshot)
+                }
+            }
+        }
+    }
+
+    func pythonSettings(path: [Int], completion: @escaping ([[String: Any]]?) -> Void) {
+        let pathJSON = ayuGramPluginEncodeArray(path)
+        self.perform {
+            let raw = self.context?.objectForKeyedSubscript("__ayuPySettings")?.call(withArguments: [pathJSON])?.toString() ?? ""
+            let value = raw.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }
+            DispatchQueue.main.async {
+                completion(self.context == nil ? nil : value)
+            }
+        }
+    }
+
+    func pythonSettingChanged(key: String, value: Any, completion: @escaping () -> Void) {
+        let json = ayuGramPluginJSONValue(value)
+        self.perform {
+            self.context?.objectForKeyedSubscript("__ayuPySettingChanged")?.call(withArguments: [key, json])
+            DispatchQueue.main.async {
+                completion()
+            }
+        }
+    }
+
+    func pythonSettingClicked(path: [Int], completion: @escaping () -> Void) {
+        let pathJSON = ayuGramPluginEncodeArray(path)
+        self.perform {
+            self.context?.objectForKeyedSubscript("__ayuPySettingClicked")?.call(withArguments: [pathJSON])
+            DispatchQueue.main.async {
+                completion()
+            }
+        }
+    }
+
+    func pythonAction(id: String) {
+        self.perform {
+            self.context?.objectForKeyedSubscript("__ayuPyAction")?.call(withArguments: [id])
+        }
+    }
+
     func stop() {
+        self.stopped = true
+        self.perform {
+            if self.info.isPython {
+                self.context?.objectForKeyedSubscript("__ayuPyUnload")?.call(withArguments: [])
+            }
+        }
         self.queue.async {
             self.context = nil
             self.interceptLock.lock()
@@ -313,7 +660,7 @@ final class AyuGramPluginRuntime {
 
     func emit(name: String, payload: [String: Any]) {
         let json = ayuGramPluginEncode(payload)
-        self.queue.async {
+        self.perform {
             guard let context = self.context, self.subscriptions.contains(where: { ayuGramPluginPatternMatches($0, name) }) else {
                 return
             }
@@ -323,7 +670,7 @@ final class AyuGramPluginRuntime {
 
     func hook(name: String, payload: [String: Any]) {
         let json = ayuGramPluginEncode(payload)
-        self.queue.async {
+        self.perform {
             self.context?.objectForKeyedSubscript("__ayuHook")?.call(withArguments: [name, json])
         }
     }
@@ -335,11 +682,11 @@ final class AyuGramPluginRuntime {
         let json = ayuGramPluginEncode(payload)
         var result: String?
         let semaphore = DispatchSemaphore(value: 0)
-        self.queue.async {
+        self.perform {
             result = self.context?.objectForKeyedSubscript("__ayuIntercept")?.call(withArguments: [name, json])?.toString()
             semaphore.signal()
         }
-        if semaphore.wait(timeout: .now() + timeout) == .timedOut {
+        if semaphore.wait(timeout: .now() + (self.info.isPython ? max(timeout, 1.5) : timeout)) == .timedOut {
             self.manager?.appendLog(pluginId: self.info.id, level: "warn", text: name + " took too long and was skipped")
             return nil
         }
@@ -351,7 +698,7 @@ final class AyuGramPluginRuntime {
 
     private func resolve(_ callbackId: String, value: Any?, error: String?) {
         let json = error == nil ? ayuGramPluginJSON(value) : ""
-        self.queue.async {
+        self.perform {
             self.context?.objectForKeyedSubscript("__ayuResolve")?.call(withArguments: [callbackId, json, error ?? ""])
         }
     }
@@ -376,9 +723,9 @@ final class AyuGramPluginRuntime {
 
     private func requirement(_ method: String) -> String? {
         switch method {
-        case "messages.getList", "messages.currentChat":
+        case "messages.getList", "messages.currentChat", "messages.currentDialog":
             return "messages.read"
-        case "messages.send":
+        case "messages.send", "messages.sendDialog", "messages.editDialog", "messages.sendFile":
             return "messages.send"
         case "intercept.register":
             return "messages.intercept"
@@ -400,6 +747,9 @@ final class AyuGramPluginRuntime {
     private func callSync(method: String, args: [Any]) -> String {
         if let permission = self.requirement(method), !self.has(permission) {
             return ayuGramPluginError("permission " + permission + " is not granted")
+        }
+        if method.hasPrefix("fs.") {
+            return self.fileCall(method: method, args: args)
         }
         switch method {
         case "sdk.manifest":
@@ -458,6 +808,20 @@ final class AyuGramPluginRuntime {
             return ayuGramPluginJSON(true)
         case "messages.currentChat":
             return ayuGramPluginJSON(self.manager?.currentChat.map { String($0.toInt64()) })
+        case "messages.currentDialog":
+            return ayuGramPluginJSON(self.manager?.currentChat.map { ayuGramDialogId($0) } ?? 0)
+        case "sdk.host":
+            let language = self.manager?.languageCode ?? "en"
+            let me = self.manager?.accountPeerId.map { ayuGramDialogId($0) } ?? 0
+            return ayuGramPluginJSON(["language": language, "me": me, "platform": "ios", "version": "1.0"])
+        case "py.settingsAvailable":
+            if !self.hasSettings {
+                self.hasSettings = true
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: AyuGramPluginManager.didChange, object: nil)
+                }
+            }
+            return ayuGramPluginJSON(true)
         case "messages.openChat":
             guard let peerId = ayuGramPluginPeerId(args.first) else {
                 return ayuGramPluginError("bad peer id")
@@ -577,6 +941,62 @@ final class AyuGramPluginRuntime {
             manager.messages(peerId: peerId, limit: limit, completion: { [weak self] list in
                 self?.resolve(callbackId, value: list, error: nil)
             })
+        case "messages.sendDialog":
+            let dialogId = (args.first as? String).flatMap { Int64($0) } ?? (args.first as? NSNumber)?.int64Value ?? 0
+            guard let text = args.count > 1 ? args[1] as? String : nil, !text.isEmpty else {
+                self.resolve(callbackId, value: nil, error: "bad arguments")
+                return
+            }
+            let options = args.count > 2 ? args[2] as? [String: Any] ?? [:] : [:]
+            let entities = (options["entities"] as? [[String: Any]] ?? []).compactMap { AyuGramPluginEntity(dictionary: $0) }
+            let replyTo = (options["replyTo"] as? NSNumber)?.int32Value ?? 0
+            DispatchQueue.main.async {
+                manager.sendDialog(dialogId: dialogId, text: String(text.prefix(4096)), entities: entities, replyTo: replyTo, silent: options["silent"] as? Bool ?? false, completion: { [weak self] id in
+                    self?.resolve(callbackId, value: id, error: id == nil ? "not sent" : nil)
+                })
+            }
+        case "messages.sendFile":
+            let dialogId = (args.first as? String).flatMap { Int64($0) } ?? (args.first as? NSNumber)?.int64Value ?? 0
+            guard let url = self.fileURL(args.count > 1 ? args[1] : nil), FileManager.default.fileExists(atPath: url.path) else {
+                self.resolve(callbackId, value: nil, error: "file not found")
+                return
+            }
+            let kind = args.count > 2 ? args[2] as? String ?? "document" : "document"
+            let caption = args.count > 3 ? args[3] as? String ?? "" : ""
+            let options = args.count > 4 ? args[4] as? [String: Any] ?? [:] : [:]
+            let entities = (options["entities"] as? [[String: Any]] ?? []).compactMap { AyuGramPluginEntity(dictionary: $0) }
+            let replyTo = (options["replyTo"] as? NSNumber)?.int32Value ?? 0
+            DispatchQueue.main.async {
+                manager.sendFile(dialogId: dialogId, url: url, kind: kind, caption: String(caption.prefix(4096)), entities: entities, replyTo: replyTo, silent: options["silent"] as? Bool ?? false, completion: { [weak self] id in
+                    self?.resolve(callbackId, value: id, error: id == nil ? "not sent" : nil)
+                })
+            }
+        case "messages.editDialog":
+            let dialogId = (args.first as? String).flatMap { Int64($0) } ?? (args.first as? NSNumber)?.int64Value ?? 0
+            let messageId = (args.count > 1 ? args[1] as? NSNumber : nil)?.int32Value ?? 0
+            guard messageId > 0, let text = args.count > 2 ? args[2] as? String : nil, !text.isEmpty else {
+                self.resolve(callbackId, value: nil, error: "bad arguments")
+                return
+            }
+            let options = args.count > 3 ? args[3] as? [String: Any] ?? [:] : [:]
+            let entities = (options["entities"] as? [[String: Any]] ?? []).compactMap { AyuGramPluginEntity(dictionary: $0) }
+            DispatchQueue.main.async {
+                manager.editDialog(dialogId: dialogId, messageId: messageId, text: String(text.prefix(4096)), entities: entities, completion: { [weak self] ok in
+                    self?.resolve(callbackId, value: ok, error: ok ? nil : "not edited")
+                })
+            }
+        case "ui.dialog":
+            let options = args.first as? [String: Any] ?? [:]
+            let title = options["title"] as? String ?? ""
+            let text = options["text"] as? String ?? ""
+            let buttons = (options["buttons"] as? [Any] ?? []).map { "\($0)" }
+            let destructive = Set((options["destructive"] as? [NSNumber] ?? []).map { $0.intValue })
+            let cancel = options["cancel"] as? Bool ?? true
+            DispatchQueue.main.async {
+                manager.dialog(title: title.isEmpty ? self.info.name : title, text: text, buttons: buttons, destructive: destructive, cancel: cancel, completion: { [weak self] index in
+                    self?.resolve(callbackId, value: index, error: nil)
+                })
+            }
         case "accounts.getMe":
             manager.me(completion: { [weak self] me in
                 self?.resolve(callbackId, value: me, error: me == nil ? "no account" : nil)
@@ -693,6 +1113,9 @@ func ayuGramPluginPatternMatches(_ pattern: String, _ name: String) -> Bool {
 func ayuGramPluginDomainAllowed(host: String, domains: [String]) -> Bool {
     for domain in domains {
         let rule = domain.lowercased()
+        if rule == "*" {
+            return true
+        }
         if rule.hasPrefix("*.") {
             let base = String(rule.dropFirst(2))
             if host == base || host.hasSuffix("." + base) {
@@ -746,6 +1169,16 @@ public func ayuGramParsePluginSource(_ source: String, fallbackName: String) -> 
 
 public func ayuGramReadPluginPackage(at url: URL) throws -> AyuGramPluginPackage {
     let lower = url.pathExtension.lowercased()
+    if lower == "py" || lower == "plugin" || lower == "txt" || lower == "js" {
+        if let data = try? Data(contentsOf: url), data.count >= 2, !(data[0] == 0x50 && data[1] == 0x4B), let source = String(data: data, encoding: .utf8), !source.isEmpty {
+            if ayuGramLooksLikePythonPlugin(source) {
+                return AyuGramPluginPackage(info: ayuGramParsePythonPluginSource(source, fallbackName: url.deletingPathExtension().lastPathComponent), source: source, files: nil)
+            }
+            if lower == "py" {
+                throw AyuGramPluginParseError.notPlugin
+            }
+        }
+    }
     if lower == "js" || lower == "txt" {
         guard let source = try? String(contentsOf: url, encoding: .utf8), !source.isEmpty else {
             throw AyuGramPluginParseError.noSource
@@ -818,6 +1251,50 @@ public final class AyuGramPluginManager {
         return self.context?.account.peerId
     }
 
+    var languageCode: String {
+        return self.context?.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode ?? "en"
+    }
+
+    func runtime(_ id: String) -> AyuGramPluginRuntime? {
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        return self.runtimes[id]
+    }
+
+    public func pluginHasSettings(_ id: String) -> Bool {
+        return self.runtime(id)?.hasSettings ?? false
+    }
+
+    public func pythonSettings(_ id: String, path: [Int], completion: @escaping ([[String: Any]]?) -> Void) {
+        guard let runtime = self.runtime(id) else {
+            completion(nil)
+            return
+        }
+        runtime.pythonSettings(path: path, completion: completion)
+    }
+
+    public func pythonSettingChanged(_ id: String, key: String, value: Any, completion: @escaping () -> Void) {
+        guard let runtime = self.runtime(id) else {
+            completion()
+            return
+        }
+        runtime.pythonSettingChanged(key: key, value: value, completion: completion)
+    }
+
+    public func pythonSettingClicked(_ id: String, path: [Int], completion: @escaping () -> Void) {
+        guard let runtime = self.runtime(id) else {
+            completion()
+            return
+        }
+        runtime.pythonSettingClicked(path: path, completion: completion)
+    }
+
+    public func pythonAction(_ id: String, id actionId: String) {
+        self.runtime(id)?.pythonAction(id: actionId)
+    }
+
     static var baseDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("ayugram-plugins", isDirectory: true)
@@ -876,7 +1353,7 @@ public final class AyuGramPluginManager {
             }
             for (messages, _, _, _) in list {
                 for message in messages where message.flags.contains(.Incoming) && message.author?.id != accountPeerId {
-                    self.broadcast(name: "message.received", payload: ["peerId": String(message.id.peerId.toInt64()), "id": Int(message.id.id), "text": message.text, "date": Int(message.timestamp), "authorId": message.author.map { String($0.id.toInt64()) } ?? ""])
+                    self.broadcast(name: "message.received", payload: ["peerId": String(message.id.peerId.toInt64()), "dialogId": ayuGramDialogId(message.id.peerId), "id": Int(message.id.id), "messageId": Int(message.id.id), "text": message.text, "date": Int(message.timestamp), "authorId": message.author.map { String($0.id.toInt64()) } ?? "", "authorDialogId": message.author.map { ayuGramDialogId($0.id) } ?? 0])
                 }
             }
         }))
@@ -891,8 +1368,9 @@ public final class AyuGramPluginManager {
 
     private func launch(_ plugin: AyuGramPluginInfo) {
         let directory = self.pluginDirectory(plugin.id)
-        guard let source = try? String(contentsOf: directory.appendingPathComponent("main.js"), encoding: .utf8) else {
-            self.appendLog(pluginId: plugin.id, level: "error", text: "main.js is missing")
+        let file = plugin.isPython ? "main.py" : "main.js"
+        guard let source = try? String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8) else {
+            self.appendLog(pluginId: plugin.id, level: "error", text: file + " is missing")
             return
         }
         let runtime = AyuGramPluginRuntime(info: plugin, directory: directory, manager: self)
@@ -920,7 +1398,7 @@ public final class AyuGramPluginManager {
                 try? FileManager.default.copyItem(at: item, to: directory.appendingPathComponent(item.lastPathComponent))
             }
         }
-        try? package.source.write(to: directory.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+        try? package.source.write(to: directory.appendingPathComponent(package.info.isPython ? "main.py" : "main.js"), atomically: true, encoding: .utf8)
         var info = package.info
         info.enabled = true
         info.installedAt = Date().timeIntervalSince1970
@@ -1012,8 +1490,10 @@ public final class AyuGramPluginManager {
         let runtimes = Array(self.runtimes.values)
         self.lock.unlock()
         var current = text
+        var entities: [AyuGramPluginEntity]?
+        let dialogId = ayuGramDialogId(EnginePeer.Id(peerId))
         for runtime in runtimes where runtime.has("messages.intercept") && runtime.intercepts.contains("message.beforeSend") {
-            guard let result = runtime.interceptSync(name: "message.beforeSend", payload: ["peerId": String(peerId), "text": current], timeout: 0.8) else {
+            guard let result = runtime.interceptSync(name: "message.beforeSend", payload: ["peerId": String(peerId), "dialogId": dialogId, "text": current], timeout: 0.8) else {
                 continue
             }
             if result["cancel"] as? Bool == true {
@@ -1021,7 +1501,13 @@ public final class AyuGramPluginManager {
             }
             if let data = result["data"] as? [String: Any], let updated = data["text"] as? String {
                 current = String(updated.prefix(4096))
+                if let list = data["entities"] as? [[String: Any]] {
+                    entities = list.compactMap { AyuGramPluginEntity(dictionary: $0) }
+                }
             }
+        }
+        if let entities {
+            return .replaceFormatted(current, entities)
         }
         return current == text ? .keep : .replace(current)
     }
@@ -1046,7 +1532,168 @@ public final class AyuGramPluginManager {
     }
 
     public func menuTapped(_ item: AyuGramPluginMenuItem, payload: [String: Any]) {
-        self.runtimes[item.pluginId]?.hook(name: item.hookName, payload: payload)
+        var enriched = payload
+        if enriched["dialogId"] == nil {
+            enriched["dialogId"] = ayuGramDialogId(raw: payload["peerId"])
+        }
+        self.runtime(item.pluginId)?.hook(name: item.hookName, payload: enriched)
+    }
+
+    func sendDialog(dialogId: Int64, text: String, entities: [AyuGramPluginEntity], replyTo: Int32, silent: Bool, completion: @escaping ([String: Any]?) -> Void) {
+        guard let context = self.context else {
+            completion(nil)
+            return
+        }
+        let target = dialogId == 0 ? self.currentChat.map { ayuGramDialogId($0) } ?? 0 : dialogId
+        ayuGramResolveDialog(context: context, dialogId: target, completion: { [weak self] peerId in
+            guard let self, let peerId, let context = self.context else {
+                completion(nil)
+                return
+            }
+            var attributes: [MessageAttribute] = []
+            if silent {
+                attributes.append(NotificationInfoMessageAttribute(flags: .muted))
+            }
+            let converted = ayuGramPluginTextEntities(entities, text: text)
+            if !converted.isEmpty {
+                attributes.append(TextEntitiesMessageAttribute(entities: converted))
+            }
+            let reply = replyTo > 0 ? EngineMessageReplySubject(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: replyTo), quote: nil, innerSubject: nil) : nil
+            let _ = (enqueueMessages(account: context.account, peerId: peerId, messages: [.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: reply, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+            |> deliverOnMainQueue).startStandalone(next: { ids in
+                let result: [String: Any]? = ids.first.flatMap { $0 }.map { id -> [String: Any] in
+                    return ["dialogId": ayuGramDialogId(peerId), "id": Int(id.id)]
+                }
+                completion(result)
+            })
+        })
+    }
+
+    func sendFile(dialogId: Int64, url: URL, kind: String, caption: String, entities: [AyuGramPluginEntity], replyTo: Int32, silent: Bool, completion: @escaping ([String: Any]?) -> Void) {
+        guard let context = self.context else {
+            completion(nil)
+            return
+        }
+        let target = dialogId == 0 ? self.currentChat.map { ayuGramDialogId($0) } ?? 0 : dialogId
+        ayuGramResolveDialog(context: context, dialogId: target, completion: { [weak self] peerId in
+            guard let self, let peerId, let context = self.context else {
+                completion(nil)
+                return
+            }
+            let mediaId = Int64.random(in: Int64.min ... Int64.max)
+            let size = Int64(((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0)
+            let fileName = url.lastPathComponent
+            let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            var media: Media?
+            if kind == "photo", let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+                let scale = min(1.0, 2560.0 / max(image.size.width, image.size.height, 1.0))
+                let target = CGSize(width: floor(image.size.width * scale), height: floor(image.size.height * scale))
+                let format = UIGraphicsImageRendererFormat.default()
+                format.scale = 1.0
+                let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+                    image.draw(in: CGRect(origin: .zero, size: target))
+                }
+                if let jpeg = rendered.jpegData(compressionQuality: 0.87) {
+                    let resource = LocalFileMediaResource(fileId: mediaId)
+                    context.account.postbox.mediaBox.storeResourceData(resource.id, data: jpeg)
+                    media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: mediaId), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(target), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                }
+            }
+            if media == nil {
+                var attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: fileName)]
+                let asset = AVURLAsset(url: url)
+                let duration = CMTimeGetSeconds(asset.duration)
+                if kind == "video", let track = asset.tracks(withMediaType: .video).first {
+                    let natural = track.naturalSize.applying(track.preferredTransform)
+                    attributes.append(.Video(duration: duration.isFinite ? duration : 0.0, size: PixelDimensions(CGSize(width: abs(natural.width), height: abs(natural.height))), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
+                } else if kind == "audio" || kind == "voice" {
+                    attributes.append(.Audio(isVoice: kind == "voice", duration: duration.isFinite ? Int(duration.rounded()) : 0, title: nil, performer: nil, waveform: nil))
+                }
+                media = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: mediaId), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: url.path, randomId: mediaId), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: kind == "voice" ? "audio/ogg" : mimeType, size: size, attributes: attributes, alternativeRepresentations: [])
+            }
+            guard let media else {
+                completion(nil)
+                return
+            }
+            var messageAttributes: [MessageAttribute] = []
+            if silent {
+                messageAttributes.append(NotificationInfoMessageAttribute(flags: .muted))
+            }
+            let converted = ayuGramPluginTextEntities(entities, text: caption)
+            if !converted.isEmpty {
+                messageAttributes.append(TextEntitiesMessageAttribute(entities: converted))
+            }
+            let reply = replyTo > 0 ? EngineMessageReplySubject(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: replyTo), quote: nil, innerSubject: nil) : nil
+            let _ = (enqueueMessages(account: context.account, peerId: peerId, messages: [.message(text: caption, attributes: messageAttributes, inlineStickers: [:], mediaReference: .standalone(media: media), threadId: nil, replyToMessageId: reply, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+            |> deliverOnMainQueue).startStandalone(next: { ids in
+                let result: [String: Any]? = ids.first.flatMap { $0 }.map { id -> [String: Any] in
+                    return ["dialogId": ayuGramDialogId(peerId), "id": Int(id.id)]
+                }
+                completion(result)
+            })
+        })
+    }
+
+    func editDialog(dialogId: Int64, messageId: Int32, text: String, entities: [AyuGramPluginEntity], completion: @escaping (Bool) -> Void) {
+        guard let context = self.context else {
+            completion(false)
+            return
+        }
+        let target = dialogId == 0 ? self.currentChat.map { ayuGramDialogId($0) } ?? 0 : dialogId
+        ayuGramResolveDialog(context: context, dialogId: target, completion: { [weak self] peerId in
+            guard let self, let peerId, let context = self.context else {
+                completion(false)
+                return
+            }
+            let converted = ayuGramPluginTextEntities(entities, text: text)
+            let attribute: TextEntitiesMessageAttribute? = converted.isEmpty ? nil : TextEntitiesMessageAttribute(entities: converted)
+            var finished = false
+            let _ = (context.engine.messages.requestEditMessage(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId), text: text, media: .keep, entities: attribute, richText: nil, inlineStickers: [:])
+            |> deliverOnMainQueue).startStandalone(next: { result in
+                if case .done = result, !finished {
+                    finished = true
+                    completion(true)
+                }
+            }, error: { _ in
+                if !finished {
+                    finished = true
+                    completion(false)
+                }
+            }, completed: {
+                if !finished {
+                    finished = true
+                    completion(true)
+                }
+            })
+        })
+    }
+
+    func dialog(title: String, text: String, buttons: [String], destructive: Set<Int>, cancel: Bool, completion: @escaping (Int) -> Void) {
+        guard let context = self.context else {
+            completion(-1)
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        var finished = false
+        let finish: (Int) -> Void = { index in
+            if !finished {
+                finished = true
+                completion(index)
+            }
+        }
+        var actions: [TextAlertAction] = []
+        for (index, title) in buttons.prefix(12).enumerated() {
+            actions.append(TextAlertAction(type: destructive.contains(index) ? .destructiveAction : (index == 0 ? .defaultAction : .genericAction), title: title, action: {
+                finish(index)
+            }))
+        }
+        if cancel || actions.isEmpty {
+            actions.append(TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
+                finish(-1)
+            }))
+        }
+        let controller = textAlertController(context: context, title: title.isEmpty ? nil : title, text: String(text.prefix(4000)), actions: actions, actionLayout: actions.count > 2 ? .vertical : .horizontal, dismissOnOutsideTap: false)
+        context.sharedContext.mainWindow?.present(controller, on: .root)
     }
 
     var currentLocale: String {

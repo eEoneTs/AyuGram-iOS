@@ -821,7 +821,7 @@
 "Ayu.Plugins.Empty" = "Плагінів поки немає.";
 "Ayu.Plugins.FromFile" = "Встановити з файлу";
 "Ayu.Plugins.FromURL" = "Встановити за посиланням";
-"Ayu.Plugins.Footer" = "Плагіни — це JavaScript-файли (.js) або пакети .plugin. Під час встановлення кожен просить дозволи. Затисни .js або .plugin файл у чаті, щоб встановити звідти.";
+"Ayu.Plugins.Footer" = "Плагіни — це JavaScript-файли (.js) або пакети .plugin. Під час встановлення кожен просить дозволи. Затисни .js або .plugin файл у чаті, щоб встановити звідти. Плагіни exteraGram (Python, .plugin) теж ставляться: те, що працює лише на Android, пропускається.";
 "Ayu.Plugins.URLPrompt" = "Посилання на .js або .plugin файл (https)";
 "Ayu.Plugins.BadFile" = "Це не плагін.";
 "Ayu.Plugins.Log" = "Журнал";
@@ -1088,3 +1088,18 @@
 "Ayu.ChatListV2Info" = "Список чатів з Telegram 13.5. Асистент, кнопка режиму привида й приховування історій працюють лише в класичному списку. Застосовується після перезапуску.";
 "Ayu.GlassOpacity" = "Непрозорість скла інтерфейсу";
 "Ayu.GlassOpacityInfo" = "Liquid Glass таб-бару, навігації, кнопок, панелей і поля введення. 50% — стандартний вигляд, 5% — майже невидиме скло, 100% — щільне, як пластик. Утримуй повзунок, щоб ввести значення.";
+"Ayu.Py.InstallKind" = "Плагін exteraGram (Python)";
+"Ayu.Py.InstallAccess" = "Python-плагіни можуть читати й надсилати повідомлення та виходити в мережу.";
+"Ayu.Py.Compat.Full" = "Сумісний з AyuGram.";
+"Ayu.Py.Compat.Partial" = "Сумісний частково. Ці частини працюють лише на Android і будуть пропущені:";
+"Ayu.Py.Compat.Unsupported" = "Потрібні бібліотеки, яких немає в AyuGram: %@. Найімовірніше, не запрацює.";
+"Ayu.Py.Compat.hooks" = "зміна коду Android-застосунку";
+"Ayu.Py.Compat.ui" = "власні екрани Android";
+"Ayu.Py.Compat.requests" = "прямі запити до API Telegram";
+"Ayu.Py.Compat.media" = "надсилання файлів і медіа";
+"Ayu.Py.Compat.files" = "файли Android";
+"Ayu.Py.Settings" = "Налаштування плагіна";
+"Ayu.Py.Actions" = "Дії";
+"Ayu.Py.Custom" = "Відкрити";
+"Ayu.Py.SettingsEmpty" = "Цей плагін не має налаштувань.";
+"Ayu.Py.SettingsUnavailable" = "Увімкни плагін, щоб змінювати його налаштування.";

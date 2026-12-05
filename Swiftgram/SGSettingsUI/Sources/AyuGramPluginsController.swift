@@ -105,7 +105,7 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
         case let .header(_, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .plugin(_, info):
-            let detail = ([info.version] + (info.author.isEmpty ? [] : [info.author])).joined(separator: " · ")
+            let detail = ([info.version] + (info.author.isEmpty ? [] : [info.author]) + (info.isPython ? ["Python"] : [])).joined(separator: " · ")
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: info.name, text: detail, value: info.enabled, maximumNumberOfLines: 1, sectionId: self.section, style: .blocks, updated: { value in
                 args.toggle(info.id, value)
             }, action: {
@@ -174,7 +174,7 @@ func ayuGramPluginPermissionSymbol(_ permission: String) -> String {
     }
 }
 
-func ayuGramOpenPluginSheet(context: AccountContext, info: AyuGramPluginInfo, present: @escaping (ViewController) -> Void) {
+func ayuGramOpenPluginSheet(context: AccountContext, info: AyuGramPluginInfo, present: @escaping (ViewController) -> Void, push: ((ViewController) -> Void)? = nil) {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let locale = presentationData.strings.baseLanguageCode
     let sheet = ActionSheetController(presentationData: presentationData)
@@ -183,10 +183,23 @@ func ayuGramOpenPluginSheet(context: AccountContext, info: AyuGramPluginInfo, pr
     if !info.description.isEmpty {
         description.append(info.description)
     }
-    if !info.permissions.isEmpty {
+    if info.isPython {
+        description.append(i18n("Ayu.Py.InstallKind", locale))
+    } else if !info.permissions.isEmpty {
         description.append(info.permissions.map { ayuGramPluginPermissionTitle($0, locale: locale) }.joined(separator: ", "))
     }
     items.append(ActionSheetTextItem(title: description.joined(separator: "\n")))
+    if info.enabled && info.isPython && AyuGramPluginManager.shared.pluginHasSettings(info.id) {
+        items.append(ActionSheetButtonItem(title: i18n("Ayu.Py.Settings", locale), color: .accent, action: { [weak sheet] in
+            sheet?.dismissAnimated()
+            let controller = ayuGramPythonSettingsController(context: context, pluginId: info.id, title: info.name)
+            if let push {
+                push(controller)
+            } else {
+                present(controller)
+            }
+        }))
+    }
     items.append(ActionSheetButtonItem(title: i18n("Ayu.Plugins.Log", locale), color: .accent, action: { [weak sheet] in
         sheet?.dismissAnimated()
         let log = AyuGramPluginManager.shared.log(info.id)
@@ -223,7 +236,11 @@ public func ayuGramPresentPluginInstall(context: AccountContext, package: AyuGra
     if !package.info.description.isEmpty {
         lines.append(package.info.description)
     }
-    if package.info.permissions.isEmpty {
+    if package.info.isPython {
+        lines.append("\n" + i18n("Ayu.Py.InstallKind", locale))
+        lines.append(ayuGramPythonCompatibilityText(ayuGramPythonCompatibility(package.source), locale: locale))
+        lines.append("\n" + i18n("Ayu.Py.InstallAccess", locale))
+    } else if package.info.permissions.isEmpty {
         lines.append("\n" + i18n("Ayu.Plugins.NoPermissions", locale))
     } else {
         lines.append("\n" + i18n("Ayu.Plugins.Requests", locale))
@@ -231,7 +248,7 @@ public func ayuGramPresentPluginInstall(context: AccountContext, package: AyuGra
             lines.append("• " + ayuGramPluginPermissionTitle(permission, locale: locale))
         }
     }
-    if !package.info.domains.isEmpty {
+    if !package.info.domains.isEmpty && !package.info.isPython {
         lines.append("\n" + i18n("Ayu.Plugins.Domains", locale) + " " + package.info.domains.joined(separator: ", "))
     }
     if let notice, !notice.isEmpty {
@@ -267,7 +284,7 @@ public func ayuGramInstallPlugin(context: AccountContext, fileURL: URL, present:
 
 public func ayuGramIsPluginFileName(_ name: String) -> Bool {
     let lower = name.lowercased()
-    return lower.hasSuffix(".js") || lower.hasSuffix(".plugin") || lower.hasSuffix(".wgplugin")
+    return lower.hasSuffix(".js") || lower.hasSuffix(".plugin") || lower.hasSuffix(".wgplugin") || lower.hasSuffix(".py")
 }
 
 public func ayuGramInstallPluginFromMessage(context: AccountContext, message: Message, present: @escaping (ViewController) -> Void) {
@@ -295,6 +312,7 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     var installFileImpl: (() -> Void)?
     var installURLImpl: (() -> Void)?
     var marketImpl: (() -> Void)?
+    var pushImpl: ((ViewController) -> Void)?
     let arguments = AyuGramPluginsArguments(market: {
         marketImpl?()
     }, toggleTranslate: { value in
@@ -342,6 +360,9 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     presentImpl = { [weak controller] next in
         controller?.present(next, in: .window(.root))
     }
+    pushImpl = { [weak controller] next in
+        (controller?.navigationController as? NavigationController)?.pushViewController(next)
+    }
     marketImpl = { [weak controller] in
         (controller?.navigationController as? NavigationController)?.pushViewController(ayuGramMarketController(context: context))
     }
@@ -349,7 +370,7 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
         guard let controller else {
             return
         }
-        var types: [UTType] = [.javaScript, .zip, .plainText]
+        var types: [UTType] = [.javaScript, .pythonScript, .zip, .plainText]
         if let plugin = UTType(filenameExtension: "plugin") {
             types.append(plugin)
         }
@@ -390,6 +411,8 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     openImpl = { info in
         ayuGramOpenPluginSheet(context: context, info: info, present: { next in
             presentImpl?(next)
+        }, push: { next in
+            pushImpl?(next)
         })
     }
     return controller

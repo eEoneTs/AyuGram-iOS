@@ -1,14 +1,14 @@
 {
-  "build": 219701,
-  "version": "13.2 (219701)",
+  "build": 223501,
+  "version": "13.5 (223501)",
   "url": "https://t.me/ayugramiosupdates",
   "ipa": {
-    "standard": "https://github.com/mapix3/AyuGram-iOS/releases/download/build-219701/AyuGram-standard-219701.ipa",
-    "custom": "https://github.com/mapix3/AyuGram-iOS/releases/download/build-219701/AyuGram-custom-219701.ipa"
+    "standard": "https://github.com/mapix3/AyuGram-iOS/releases/download/build-223501/AyuGram-custom-223501.ipa",
+    "custom": "https://github.com/mapix3/AyuGram-iOS/releases/download/build-223501/AyuGram-custom-223501.ipa"
   },
   "block": {
     "teams": [],
     "builds": []
   },
-  "customPost": "https://t.me/ayugramiosupdates/137"
+  "customPost": "https://t.me/ayugramiosupdates/149"
 }

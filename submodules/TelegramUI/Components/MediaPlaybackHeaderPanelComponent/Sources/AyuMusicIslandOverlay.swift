@@ -14,6 +14,7 @@ import UniversalMediaPlayer
 import GlobalControlPanelsContext
 import AyuSpotify
 import SGSimpleSettings
+import PhotoResources
 
 enum AyuMusicIslandMediaKind: Equatable {
     case music
@@ -1748,14 +1749,17 @@ private final class AyuMusicIslandOverlayController: ViewController {
                 self.islandNode.applyArtwork(nil, forTrackId: trackId)
                 return
             }
-            let resource = albumArt.thumbnailResource
-            self.fetchAndApplyResource(
-                mediaBox: account.postbox.mediaBox,
-                resource: resource,
-                reference: .standalone(resource: resource),
-                contentType: .image,
-                trackId: trackId
-            )
+            let side = CGSize(width: 168.0, height: 168.0)
+            self.artworkDisposable = (playerAlbumArt(engine: TelegramEngine(account: account), fileReference: nil, albumArt: albumArt, thumbnail: false, drawPlaceholderWhenEmpty: false)
+            |> map { generator -> UIImage? in
+                return generator(TransformImageArguments(corners: ImageCorners(), imageSize: side, boundingSize: side, intrinsicInsets: UIEdgeInsets()))?.generateImage()
+            }
+            |> deliverOnMainQueue).start(next: { [weak self] image in
+                guard let self, self.loadedArtworkKey == trackId, let image else {
+                    return
+                }
+                self.islandNode.applyArtwork(image, forTrackId: trackId)
+            })
 
         case let .voice(author, peer):
             if let targetPeer = author ?? peer, let representation = targetPeer.smallProfileImage {
@@ -1856,7 +1860,7 @@ private final class AyuMusicIslandOverlayController: ViewController {
         ).start()
 
         self.artworkDisposable?.dispose()
-        self.artworkDisposable = (mediaBox.resourceData(resource.id)
+        self.artworkDisposable = (mediaBox.resourceData(resource)
         |> map { data -> UIImage? in
             guard data.complete else {
                 return nil

@@ -16,6 +16,7 @@ swift_library(
         "//submodules/AccountContext",
         "//submodules/TelegramCore",
         "//submodules/Postbox",
+        "//submodules/PhotoResources",
         "//submodules/Components/ComponentDisplayAdapters",
         "//submodules/TelegramUIPreferences",
         "//submodules/SSignalKit/SwiftSignalKit",

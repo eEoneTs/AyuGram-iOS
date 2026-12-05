@@ -182,7 +182,7 @@ export function cleanBrightness(value) {
 
 const STYLE_LIST = new Set(['none', 'extend', 'media']);
 const STYLE_DEFAULT = { accent: null, plate: null, opacity: 0.55, list: 'none', avatar: 1, title: 1, blur: 0, layout: null };
-const LAYOUT_ELEMENTS = new Set(['avatar', 'title', 'status', 'server', 'balance', 'music', 'bubbles']);
+const LAYOUT_ELEMENTS = new Set(['avatar', 'title', 'status', 'server', 'balance', 'music', 'bubbles', 'buttons']);
 
 function layoutOf(source) {
   if (!source || typeof source !== 'object' || Array.isArray(source)) {

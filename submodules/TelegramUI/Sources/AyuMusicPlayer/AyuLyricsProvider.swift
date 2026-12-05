@@ -510,12 +510,30 @@ final class AyuLyricsProvider {
             if let spicy, !spicy.lines.isEmpty {
                 return self.match(query) |> map { match in (spicy, match) }
             }
-            return self.lyrics(for: query)
+            let exact = (spotifyURI?.hasPrefix("spotify:") ?? false) || (spotifyURI?.hasPrefix("applemusic:") ?? false)
+            return self.lyrics(for: query, strictArtist: exact && !query.artist.isEmpty)
         }
     }
 
-    func lyrics(for query: AyuTrackQuery) -> Signal<(AyuLyrics?, AyuTrackMatch?), NoError> {
-        let key = query.cacheKey
+    static func artistMatches(_ candidate: String, _ wanted: String) -> Bool {
+        func normalize(_ value: String) -> String {
+            return String(value.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+        }
+        let wantedParts = wanted.components(separatedBy: CharacterSet(charactersIn: ",&;/")).flatMap { $0.components(separatedBy: " feat") }.flatMap { $0.components(separatedBy: " x ") }.map(normalize).filter { !$0.isEmpty }
+        let candidateValue = normalize(candidate)
+        guard !candidateValue.isEmpty else {
+            return false
+        }
+        for part in wantedParts {
+            if candidateValue.contains(part) || part.contains(candidateValue) {
+                return true
+            }
+        }
+        return false
+    }
+
+    func lyrics(for query: AyuTrackQuery, strictArtist: Bool = false) -> Signal<(AyuLyrics?, AyuTrackMatch?), NoError> {
+        let key = query.cacheKey + (strictArtist ? "#artist" : "")
         self.lock.lock()
         let cached = self.memoryCache[key]
         let missingAt = self.missingCache[key]
@@ -563,23 +581,23 @@ final class AyuLyricsProvider {
                     attempts.append(self.lrclibSearch(query: query, title: title, artist: query.artist))
                 }
                 attempts.append(self.lrclibSearch(query: query, title: title, artist: query.artist, freeText: true))
-                if !query.artist.isEmpty {
+                if !query.artist.isEmpty && !strictArtist {
                     attempts.append(self.lrclibSearch(query: query, title: title, artist: ""))
                 }
-                if let dash = title.range(of: " - ") {
+                if !strictArtist, let dash = title.range(of: " - ") {
                     let left = String(title[..<dash.lowerBound]).trimmingCharacters(in: .whitespaces)
                     let right = String(title[dash.upperBound...]).trimmingCharacters(in: .whitespaces)
                     if !left.isEmpty && !right.isEmpty {
                         attempts.append(self.lrclibSearch(query: query, title: right, artist: left))
                     }
                 }
-                return self.firstLyrics(attempts, duration: duration, key: key, audioDuration: query.duration, hinted: query.isTempoShifted)
+                return self.firstLyrics(attempts, duration: duration, key: key, audioDuration: query.duration, hinted: query.isTempoShifted, requiredArtist: strictArtist ? query.artist : nil)
                 |> map { lyrics in (lyrics, match) }
             }
         }
     }
 
-    private func firstLyrics(_ attempts: [Signal<[String: Any]?, NoError>], duration: Double, key: String, audioDuration: Double, hinted: Bool) -> Signal<AyuLyrics?, NoError> {
+    private func firstLyrics(_ attempts: [Signal<[String: Any]?, NoError>], duration: Double, key: String, audioDuration: Double, hinted: Bool, requiredArtist: String? = nil) -> Signal<AyuLyrics?, NoError> {
         guard let first = attempts.first else {
             self.lock.lock()
             self.missingCache[key] = CFAbsoluteTimeGetCurrent()
@@ -592,7 +610,8 @@ final class AyuLyricsProvider {
             guard let self else {
                 return .single(nil)
             }
-            if let item, var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB", audioDuration: audioDuration, hinted: hinted) {
+            let artistAllowed = requiredArtist.map { required in AyuLyricsProvider.artistMatches(item?["artistName"] as? String ?? "", required) } ?? true
+            if artistAllowed, let item, var lyrics = AyuLyricsProvider.lyrics(from: item, duration: duration, source: "LRCLIB", audioDuration: audioDuration, hinted: hinted) {
                 lyrics.attribution = AyuLyricsAttribution(provider: "LRCLIB", uploader: nil, maker: nil)
                 if lyrics.isSynced || rest.isEmpty || !lyrics.lines.isEmpty {
                     self.lock.lock()
@@ -604,7 +623,7 @@ final class AyuLyricsProvider {
                     if lyrics.isSynced || lyrics.lines.isEmpty {
                         return .single(lyrics)
                     }
-                    return self.firstLyrics(rest, duration: duration, key: key + "#synced", audioDuration: audioDuration, hinted: hinted)
+                    return self.firstLyrics(rest, duration: duration, key: key + "#synced", audioDuration: audioDuration, hinted: hinted, requiredArtist: requiredArtist)
                     |> map { better in
                         if let better, better.isSynced {
                             self.lock.lock()
@@ -616,7 +635,7 @@ final class AyuLyricsProvider {
                     }
                 }
             }
-            return self.firstLyrics(rest, duration: duration, key: key, audioDuration: audioDuration, hinted: hinted)
+            return self.firstLyrics(rest, duration: duration, key: key, audioDuration: audioDuration, hinted: hinted, requiredArtist: requiredArtist)
         }
     }
 

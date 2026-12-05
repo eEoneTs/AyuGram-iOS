@@ -373,7 +373,7 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
     
     /// Bubble mode off: whether the send button is glass (not a paid one, which keeps its own colour).
     public func usesSendButtonGlass(interfaceState: ChatPresentationInterfaceState) -> Bool {
-        return !interfaceState.bubbleCorners.bubbleMode && self.customSendColor == nil
+        return !AyuLegacyUI.isEnabled && !interfaceState.bubbleCorners.bubbleMode && self.customSendColor == nil
     }
     
     /// System glass does not follow its container's alpha, so the panel shows and hides the glass together with

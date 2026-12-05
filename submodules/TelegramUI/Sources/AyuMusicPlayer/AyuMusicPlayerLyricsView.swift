@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import CoreImage
 import Display
+import SGSimpleSettings
 
 private func ayuSmooth(_ value: CGFloat) -> CGFloat {
     let t = max(0.0, min(1.0, value))
@@ -11,6 +12,143 @@ private func ayuSmooth(_ value: CGFloat) -> CGFloat {
 private let ayuLyricsRenderQueue = DispatchQueue(label: "ayu.lyrics.render", qos: .userInitiated)
 private let ayuLyricsCIContext = CIContext(options: [.useSoftwareRenderer: false])
 
+private struct AyuLyricSpring {
+    var position: CGFloat
+    var velocity: CGFloat = 0.0
+    var goal: CGFloat
+    let frequency: CGFloat
+    let damping: CGFloat
+
+    init(value: CGFloat, frequency: CGFloat, damping: CGFloat) {
+        self.position = value
+        self.goal = value
+        self.frequency = frequency
+        self.damping = damping
+    }
+
+    mutating func reset(_ value: CGFloat) {
+        self.position = value
+        self.goal = value
+        self.velocity = 0.0
+    }
+
+    mutating func step(_ dt: CGFloat) -> CGFloat {
+        let omega = self.frequency * 2.0 * CGFloat.pi
+        let zeta = self.damping
+        let offset = self.position - self.goal
+        if zeta < 0.999 {
+            let root = sqrt(1.0 - zeta * zeta)
+            let decay = exp(-zeta * omega * dt)
+            let angle = omega * root * dt
+            let c = cos(angle)
+            let s = sin(angle)
+            let z = s / root
+            let y = s / (omega * root)
+            self.position = (offset * (c + z * zeta) + self.velocity * y) * decay + self.goal
+            self.velocity = (self.velocity * (c - z * zeta) - offset * (z * omega)) * decay
+        } else {
+            let decay = exp(-omega * dt)
+            let w = dt * decay
+            self.position = offset * (decay + w * omega) + self.velocity * w + self.goal
+            self.velocity = self.velocity * (decay - w * omega) - offset * (w * omega * omega)
+        }
+        if abs(self.position - self.goal) < 0.0005 && abs(self.velocity) < 0.005 {
+            self.position = self.goal
+            self.velocity = 0.0
+        }
+        return self.position
+    }
+}
+
+private func ayuLyricsRomanize(_ text: String) -> String? {
+    var hasKana = false
+    var hasHangul = false
+    var hasHan = false
+    for scalar in text.unicodeScalars {
+        switch scalar.value {
+        case 0x3040 ... 0x30FF, 0x31F0 ... 0x31FF, 0xFF66 ... 0xFF9F:
+            hasKana = true
+        case 0xAC00 ... 0xD7AF, 0x1100 ... 0x11FF, 0x3130 ... 0x318F:
+            hasHangul = true
+        case 0x4E00 ... 0x9FFF, 0x3400 ... 0x4DBF:
+            hasHan = true
+        default:
+            break
+        }
+    }
+    guard hasKana || hasHangul || hasHan else {
+        return nil
+    }
+    var parts: [String] = []
+    if hasKana || (hasHan && !hasHangul && Locale.preferredLanguages.first?.hasPrefix("ja") == true) {
+        let string = text as CFString
+        let tokenizer = CFStringTokenizerCreate(nil, string, CFRange(location: 0, length: CFStringGetLength(string)), kCFStringTokenizerUnitWord, Locale(identifier: "ja") as CFLocale)
+        while CFStringTokenizerAdvanceToNextToken(tokenizer) != [] {
+            if let latin = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String, !latin.isEmpty {
+                parts.append(latin)
+            } else {
+                let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+                if let token = CFStringCreateWithSubstring(nil, string, range) as String? {
+                    let mutable = NSMutableString(string: token)
+                    CFStringTransform(mutable, nil, kCFStringTransformToLatin, false)
+                    parts.append(mutable as String)
+                }
+            }
+        }
+    } else {
+        let mutable = NSMutableString(string: text)
+        CFStringTransform(mutable, nil, kCFStringTransformToLatin, false)
+        parts = (mutable as String).split(whereSeparator: { $0 == " " }).map(String.init)
+    }
+    let result = parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    if result.isEmpty || result == text {
+        return nil
+    }
+    return result
+}
+
+private func ayuLyricsRomanWords(_ text: String, line: AyuLyricLine) -> [AyuLyricWord] {
+    let tokens = text.split(separator: " ").map(String.init)
+    guard !tokens.isEmpty else {
+        return []
+    }
+    let source = line.words.isEmpty ? [AyuLyricWord(text: text, start: line.start, end: line.end)] : line.words
+    var result: [AyuLyricWord] = []
+    for (index, token) in tokens.enumerated() {
+        let first = min(source.count - 1, index * source.count / tokens.count)
+        let last = max(first, min(source.count - 1, (index + 1) * source.count / tokens.count - 1))
+        result.append(AyuLyricWord(text: token, start: source[first].start, end: max(source[first].start + 0.05, source[last].end)))
+    }
+    return result
+}
+
+private func ayuLyricGlowCurve(_ progress: CGFloat) -> CGFloat {
+    if progress <= 0.0 || progress >= 1.0 {
+        return 0.0
+    }
+    if progress < 0.15 {
+        return ayuSmooth(progress / 0.15)
+    }
+    if progress < 0.6 {
+        return 1.0
+    }
+    return 1.0 - ayuSmooth((progress - 0.6) / 0.4)
+}
+
+private func ayuLyricLiftCurve(_ elapsed: Double) -> CGFloat {
+    if elapsed <= 0.0 {
+        return 0.0
+    }
+    let omega = 5.0
+    let zeta = 0.93
+    let decay = exp(-zeta * omega * elapsed)
+    if decay < 0.0001 {
+        return 1.0
+    }
+    let damped = omega * sqrt(1.0 - zeta * zeta)
+    return CGFloat(1.0 - decay * (cos(damped * elapsed) + (zeta * omega / damped) * sin(damped * elapsed)))
+}
+
 private final class AyuLyricWordLayer {
     let word: AyuLyricWord
     let frame: CGRect
@@ -19,19 +157,28 @@ private final class AyuLyricWordLayer {
     let lit = CALayer()
     let mask = CAGradientLayer()
     let fade: CGFloat
-    var appliedProgress: CGFloat = -1.0
+    var appliedEdge: CGFloat = .nan
     var appliedLift: CGFloat = -1.0
     var appliedEmphasis: CGFloat = -1.0
     var appliedGlow: Float = -1.0
     let isLong: Bool
     let isBackground: Bool
+    let strip: Int
+    let letterCount: Int
+    var stripX: CGFloat = 0.0
+    var rowStart = false
+    var rowEnd = false
+    var emphasisSpring = AyuLyricSpring(value: 0.0, frequency: 0.88, damping: 0.64)
+    var glowSpring = AyuLyricSpring(value: 0.0, frequency: 1.18, damping: 0.56)
 
-    init(word: AyuLyricWord, frame: CGRect, image: CGImage, scale: CGFloat, isBackground: Bool) {
+    init(word: AyuLyricWord, frame: CGRect, image: CGImage, scale: CGFloat, strip: Int, fade: CGFloat) {
         self.word = word
         self.frame = frame
-        self.isBackground = isBackground
-        self.fade = min(22.0, max(10.0, frame.width * 0.45))
-        self.isLong = word.end - word.start >= 1.0 && word.text.count <= 14
+        self.strip = strip
+        self.isBackground = strip != 0
+        self.fade = fade
+        self.letterCount = word.text.trimmingCharacters(in: .whitespaces).count
+        self.isLong = strip != 2 && word.end - word.start >= 1.0 && word.text.count <= 14
 
         self.container.frame = frame
         self.container.contentsScale = scale
@@ -47,30 +194,32 @@ private final class AyuLyricWordLayer {
         self.lit.contentsScale = scale
         self.lit.shadowColor = UIColor.white.cgColor
         self.lit.shadowOffset = CGSize()
-        self.lit.shadowRadius = 9.0
+        self.lit.shadowRadius = 8.0
         self.lit.shadowOpacity = 0.0
 
+        let solid = frame.width + fade
+        let total = solid + fade + frame.width + fade
         self.mask.startPoint = CGPoint(x: 0.0, y: 0.5)
         self.mask.endPoint = CGPoint(x: 1.0, y: 0.5)
-        self.mask.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.white.withAlphaComponent(0.0).cgColor]
-        let total = frame.width * 2.0 + self.fade * 2.0
-        self.mask.locations = [0.0, NSNumber(value: Double((frame.width * 2.0 + self.fade) / total)), 1.0]
-        self.mask.bounds = CGRect(x: 0.0, y: 0.0, width: total, height: frame.height + 12.0)
+        self.mask.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.white.withAlphaComponent(0.0).cgColor, UIColor.white.withAlphaComponent(0.0).cgColor]
+        self.mask.locations = [0.0, NSNumber(value: Double(solid / total)), NSNumber(value: Double((solid + fade) / total)), 1.0]
+        self.mask.bounds = CGRect(x: 0.0, y: 0.0, width: total, height: frame.height + 24.0)
         self.mask.anchorPoint = CGPoint()
         self.lit.mask = self.mask
 
         self.container.addSublayer(self.dim)
         self.container.addSublayer(self.lit)
-        self.apply(progress: 0.0, lift: 0.0, glow: 0.0)
+        self.apply(edge: -.infinity, lift: 0.0, glow: 0.0)
     }
 
-    func apply(progress: CGFloat, lift: CGFloat, glow: Float, emphasis: CGFloat = 0.0) {
-        let roundedProgress = (progress * 1000.0).rounded() / 1000.0
-        if roundedProgress != self.appliedProgress {
-            self.appliedProgress = roundedProgress
-            let width = self.frame.width
-            let x = -(width * 2.0 + self.fade * 2.0) + roundedProgress * (width + self.fade * 2.0)
-            self.mask.position = CGPoint(x: x, y: -6.0)
+    func apply(edge: CGFloat, lift: CGFloat, glow: Float, emphasis: CGFloat = 0.0) {
+        let width = self.frame.width
+        let clamped = max(-self.fade, min(width + self.fade, edge.isFinite ? edge : (edge > 0.0 ? width + self.fade : -self.fade)))
+        let roundedEdge = (clamped * 4.0).rounded() / 4.0
+        if roundedEdge != self.appliedEdge {
+            self.appliedEdge = roundedEdge
+            let solid = width + self.fade
+            self.mask.position = CGPoint(x: roundedEdge - solid - self.fade / 2.0, y: -12.0)
         }
         let roundedLift = (lift * 100.0).rounded() / 100.0
         let roundedEmphasis = (emphasis * 1000.0).rounded() / 1000.0
@@ -87,6 +236,11 @@ private final class AyuLyricWordLayer {
             self.appliedGlow = roundedGlow
             self.lit.shadowOpacity = roundedGlow
         }
+    }
+
+    func resetMotion() {
+        self.emphasisSpring.reset(0.0)
+        self.glowSpring.reset(0.0)
     }
 
     func setDimAlpha(_ alpha: Float) {
@@ -111,6 +265,9 @@ final class AyuLyricLineView: UIView {
     private var appliedBlur: CGFloat = -1.0
     private var appliedDim: Float = -1.0
     private var isLit = false
+    private var fontSize: CGFloat = 31.0
+    private var lastStep: CFTimeInterval = 0.0
+    private var appliedScale: CGFloat = -1.0
     var isUnsynced = false
 
     static let interludeHeight: CGFloat = 58.0
@@ -150,25 +307,73 @@ final class AyuLyricLineView: UIView {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
-        var groups: [[AyuLyricWord]] = []
-        var current: [AyuLyricWord] = []
+        func measure(_ text: String) -> CGFloat {
+            return ceil(NSAttributedString(string: text, attributes: attributes).size().width)
+        }
+        var pieces: [AyuLyricWord] = []
         for word in source {
-            current.append(word)
-            if !word.joinsNext {
-                groups.append(current)
-                current = []
+            if measure(word.text) <= width {
+                pieces.append(word)
+                continue
+            }
+            let characters = Array(word.text)
+            var chunks: [String] = []
+            var chunk = ""
+            for character in characters {
+                let candidate = chunk + String(character)
+                if !chunk.isEmpty && measure(candidate) > width {
+                    chunks.append(chunk)
+                    chunk = String(character)
+                } else {
+                    chunk = candidate
+                }
+            }
+            if !chunk.isEmpty {
+                chunks.append(chunk)
+            }
+            let total = Double(max(1, characters.count))
+            var consumed = 0
+            for (index, text) in chunks.enumerated() {
+                let from = word.start + (word.end - word.start) * Double(consumed) / total
+                consumed += text.count
+                let to = word.start + (word.end - word.start) * Double(consumed) / total
+                pieces.append(AyuLyricWord(text: text, start: from, end: to, joinsNext: index < chunks.count - 1 ? true : word.joinsNext))
             }
         }
-        if !current.isEmpty {
-            groups.append(current)
+        var groups: [[AyuLyricWord]] = []
+        var tight = Set<Int>()
+        var current: [AyuLyricWord] = []
+        func flush() {
+            if current.isEmpty {
+                return
+            }
+            let total = current.reduce(CGFloat(0.0)) { $0 + measure($1.text) }
+            if total > width {
+                for (index, word) in current.enumerated() {
+                    if index < current.count - 1 {
+                        tight.insert(groups.count)
+                    }
+                    groups.append([word])
+                }
+            } else {
+                groups.append(current)
+            }
+            current = []
         }
+        for word in pieces {
+            current.append(word)
+            if !word.joinsNext {
+                flush()
+            }
+        }
+        flush()
         var placed: [(AyuLyricWord, CGRect, CGImage)] = []
         var rows: [(range: Range<Int>, width: CGFloat)] = []
         var rowStart = 0
         var x: CGFloat = 0.0
         var y: CGFloat = originY
         var rowWidth: CGFloat = 0.0
-        for group in groups {
+        for (groupIndex, group) in groups.enumerated() {
             let measured = group.map { word -> (AyuLyricWord, NSAttributedString, CGSize) in
                 let string = NSAttributedString(string: word.text, attributes: attributes)
                 return (word, string, string.size())
@@ -192,7 +397,9 @@ final class AyuLyricLineView: UIView {
                 x += ceil(size.width)
                 rowWidth = x
             }
-            x += spaceWidth
+            if !tight.contains(groupIndex) {
+                x += spaceWidth
+            }
         }
         rows.append((rowStart ..< placed.count, rowWidth))
         if alignRight {
@@ -225,19 +432,47 @@ final class AyuLyricLineView: UIView {
             word.container.removeFromSuperlayer()
         }
         self.words = []
+        self.fontSize = font.pointSize
         let lead = self.place(words: self.line.words, font: font, width: width, originY: 0.0, scale: scale, alignRight: self.line.isOpposite)
         var height = lead.height
-        var all: [(AyuLyricWord, CGRect, CGImage, Bool)] = lead.placed.map { ($0.0, $0.1, $0.2, false) }
+        var all: [(AyuLyricWord, CGRect, CGImage, Int)] = lead.placed.map { ($0.0, $0.1, $0.2, 0) }
+        if AyuGramSettings.shared.extra.lyricsRomanization, let roman = ayuLyricsRomanize(self.line.text) {
+            let romanFont = UIFont.systemFont(ofSize: floor(font.pointSize * 0.55), weight: .semibold)
+            let romanPlaced = self.place(words: ayuLyricsRomanWords(roman, line: self.line), font: romanFont, width: width, originY: height + 2.0, scale: scale, alignRight: self.line.isOpposite)
+            all.append(contentsOf: romanPlaced.placed.map { ($0.0, $0.1, $0.2, 2) })
+            height += 2.0 + romanPlaced.height
+        }
         if !self.line.background.isEmpty {
             let backgroundFont = UIFont.systemFont(ofSize: floor(font.pointSize * 0.68), weight: .bold)
             let background = self.place(words: self.line.background, font: backgroundFont, width: width, originY: height + 4.0, scale: scale, alignRight: self.line.isOpposite)
-            all.append(contentsOf: background.placed.map { ($0.0, $0.1, $0.2, true) })
+            all.append(contentsOf: background.placed.map { ($0.0, $0.1, $0.2, 1) })
             height += 4.0 + background.height
         }
-        for (word, frame, image, isBackground) in all {
-            let layer = AyuLyricWordLayer(word: word, frame: frame, image: image, scale: scale, isBackground: isBackground)
+        for (word, frame, image, strip) in all {
+            let fade = (strip == 0 ? 1.0 : (strip == 1 ? 0.68 : 0.55)) * font.pointSize * 0.8
+            let layer = AyuLyricWordLayer(word: word, frame: frame, image: image, scale: scale, strip: strip, fade: fade)
             self.crispView.layer.addSublayer(layer.container)
             self.words.append(layer)
+        }
+        for stripKind in [0, 1, 2] {
+            let strip = self.words.filter { $0.strip == stripKind }
+            var offset: CGFloat = 0.0
+            var rowMinX: CGFloat = 0.0
+            var rowMaxX: CGFloat = 0.0
+            for (index, word) in strip.enumerated() {
+                let newRow = index == 0 || abs(word.frame.minY - strip[index - 1].frame.minY) > 0.5
+                if newRow {
+                    if index > 0 {
+                        offset += rowMaxX - rowMinX + word.fade
+                        strip[index - 1].rowEnd = true
+                    }
+                    rowMinX = word.frame.minX
+                    word.rowStart = true
+                }
+                word.stripX = offset + word.frame.minX - rowMinX
+                rowMaxX = word.frame.maxX
+            }
+            strip.last?.rowEnd = true
         }
         self.contentHeight = height
         self.appliedDim = -1.0
@@ -289,8 +524,14 @@ final class AyuLyricLineView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        self.crispView.frame = CGRect(origin: CGPoint(), size: CGSize(width: self.bounds.width, height: self.contentHeight))
-        self.blurredView.frame = CGRect(origin: CGPoint(), size: CGSize(width: self.bounds.width, height: self.contentHeight)).inset(by: self.blurInsets)
+        let anchorX: CGFloat = self.line.isOpposite ? 1.0 : 0.0
+        let crisp = CGRect(origin: CGPoint(), size: CGSize(width: self.bounds.width, height: self.contentHeight))
+        let blurred = crisp.inset(by: self.blurInsets)
+        for (view, frame) in [(self.crispView as UIView, crisp), (self.blurredView as UIView, blurred)] {
+            view.layer.anchorPoint = CGPoint(x: anchorX, y: 0.5)
+            view.bounds = CGRect(origin: CGPoint(), size: frame.size)
+            view.center = CGPoint(x: frame.minX + frame.width * anchorX, y: frame.midY)
+        }
     }
 
     func setAppearance(blur: CGFloat, isActive: Bool, animated: Bool) {
@@ -302,13 +543,17 @@ final class AyuLyricLineView: UIView {
             }
         }
         let value = (blur * 20.0).rounded() / 20.0
-        if value == self.appliedBlur {
+        let scale: CGFloat = (self.isUnsynced || isActive || self.line.isInterlude) ? 1.0 : 0.95
+        if value == self.appliedBlur && scale == self.appliedScale {
             return
         }
         self.appliedBlur = value
+        self.appliedScale = scale
         let changes = {
             self.crispView.alpha = 1.0 - 0.92 * value
             self.blurredView.alpha = 0.36 * value
+            self.crispView.transform = CGAffineTransform(scaleX: scale, y: scale)
+            self.blurredView.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
         if animated {
             UIView.animate(withDuration: 0.6, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut], animations: changes)
@@ -326,9 +571,11 @@ final class AyuLyricLineView: UIView {
         CATransaction.setAnimationDuration(0.7)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
         for word in self.words {
-            word.apply(progress: 0.0, lift: 0.0, glow: 0.0)
+            word.resetMotion()
+            word.apply(edge: -.infinity, lift: 0.0, glow: 0.0)
         }
         CATransaction.commit()
+        self.lastStep = 0.0
         for dot in self.dots {
             dot.opacity = 0.32
             dot.transform = CATransform3DIdentity
@@ -340,7 +587,7 @@ final class AyuLyricLineView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for word in self.words {
-            word.apply(progress: 1.0, lift: 0.0, glow: 0.0)
+            word.apply(edge: .infinity, lift: 0.0, glow: 0.0)
         }
         CATransaction.commit()
     }
@@ -361,30 +608,82 @@ final class AyuLyricLineView: UIView {
                 dot.opacity = Float(0.32 + 0.68 * local)
             }
         } else {
-            let lineEnd = self.line.end
-            for word in self.words {
-                let start = word.word.start
-                let end = max(start + 0.05, word.word.end)
-                let raw = CGFloat((time - start) / (end - start))
-                let progress = max(0.0, min(1.0, raw))
-                var lift: CGFloat = 0.0
-                var emphasis: CGFloat = 0.0
-                if time >= start {
-                    let settle = ayuSmooth(CGFloat((lineEnd + 0.3 - time) / 0.5))
-                    let rise = ayuSmooth(CGFloat((time - start) / max(0.18, min(0.6, end - start))))
-                    lift = 2.4 * rise * settle
-                    if word.isLong {
-                        emphasis = 0.035 * CGFloat(sin(Double(progress) * Double.pi))
-                    }
-                }
-                var glow: Float = 0.0
-                if word.isLong && progress > 0.0 && progress < 1.0 {
-                    glow = Float(0.6 * sin(Double(progress) * Double.pi))
-                }
-                word.apply(progress: progress, lift: lift, glow: glow, emphasis: emphasis)
+            let now = CACurrentMediaTime()
+            let dt = CGFloat(self.lastStep > 0.0 ? max(0.0, min(0.1, now - self.lastStep)) : 1.0 / 60.0)
+            self.lastStep = now
+            for stripKind in [0, 1, 2] {
+                self.sweep(time: time, dt: dt, strip: self.words.filter { $0.strip == stripKind })
             }
         }
         CATransaction.commit()
+    }
+
+    private func sweep(time: Double, dt: CGFloat, strip: [AyuLyricWordLayer]) {
+        guard !strip.isEmpty else {
+            return
+        }
+        var edges = [CGFloat](repeating: -.infinity, count: strip.count)
+        var carried = -CGFloat.infinity
+        var reached = -CGFloat.infinity
+        for (index, word) in strip.enumerated() {
+            let half = word.fade / 2.0
+            let start = word.word.start
+            let end = max(start + 0.05, word.word.end)
+            let x = word.stripX
+            let width = word.frame.width
+            let begin = x - half
+            let from = word.rowStart ? begin : max(begin, carried)
+            let reach: CGFloat = word.rowEnd ? 1.0 : (word.letterCount <= 2 ? 0.5 : 0.25)
+            let to = max(from, x + width + word.fade * reach - half)
+            carried = to
+            var at = -CGFloat.infinity
+            if time >= end {
+                at = to
+                let lit = x + width + half
+                if word.rowEnd && to < lit {
+                    at = to + (lit - to) * CGFloat(min(1.0, (time - end) / 0.5))
+                }
+            } else if time > start {
+                at = from + (to - from) * CGFloat((time - start) / (end - start))
+            }
+            edges[index] = at
+            reached = max(reached, at)
+        }
+        var before = -CGFloat.infinity
+        for (index, word) in strip.enumerated() {
+            if word.rowStart {
+                before = -.infinity
+            }
+            let at = edges[index]
+            if time >= max(word.word.start + 0.05, word.word.end) {
+                edges[index] = reached
+            } else if time <= word.word.start {
+                edges[index] = before
+            }
+            before = max(before, at)
+        }
+        let liftHeight = self.fontSize * ((strip.first?.isBackground ?? false) ? 0.035 : 0.06)
+        for (index, word) in strip.enumerated() {
+            let start = word.word.start
+            let end = max(start + 0.05, word.word.end)
+            let duration = end - start
+            let progress = CGFloat(max(0.0, min(1.0, (time - start) / duration)))
+            let lift = time >= start ? liftHeight * ayuLyricLiftCurve(time - start) : 0.0
+            var emphasisGoal: CGFloat = 0.0
+            var glowGoal: CGFloat = 0.0
+            if word.isLong && time >= start && time < end + 0.4 {
+                let strength = CGFloat(max(0.0, min(1.0, duration - 1.0)))
+                let swell = ayuSmooth(progress / 0.6) * (1.0 - ayuSmooth((progress - 0.7) / 0.3))
+                emphasisGoal = 0.06 * strength * swell
+                glowGoal = 0.55 * ayuLyricGlowCurve(progress)
+            }
+            word.emphasisSpring.goal = emphasisGoal
+            word.glowSpring.goal = glowGoal
+            let emphasis = word.emphasisSpring.step(dt)
+            let glow = max(0.0, word.glowSpring.step(dt))
+            let edge = edges[index] - word.stripX
+            word.apply(edge: edge, lift: lift, glow: Float(glow), emphasis: emphasis)
+        }
     }
 
     func contains(lineTime time: Double) -> Bool {

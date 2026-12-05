@@ -90,6 +90,13 @@ func ayuProfileCoverMedia(peerId: EnginePeer.Id) -> AyuGramProfileLocalMedia? {
     return AyuGramProfileRelay.shared.localMedia(rawId: ayuGramRawPeerId(peerId))
 }
 
+func ayuProfileListMedia(peerId: EnginePeer.Id) -> AyuGramProfileLocalMedia? {
+    guard ayuGramProfileExtrasSupported(peerId) else {
+        return nil
+    }
+    return AyuGramProfileRelay.shared.localListMedia(rawId: ayuGramRawPeerId(peerId))
+}
+
 func ayuProfileStyle(peerId: EnginePeer.Id) -> AyuGramProfileStyle? {
     return ayuGramProfileEntry(peerId: peerId, refresh: false)?.style
 }

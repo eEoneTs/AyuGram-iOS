@@ -1222,7 +1222,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // The send button is in the field's glass (at its trailing end), so that it goes with the glass as that gives
         // under a finger (a drag on a voice draft's trim handles, a tap in the text); the layout moves bubble-free
         // mode's live glass one out of it.
-        self.textInputContainerBackgroundView.contentView.addSubview(self.sendActionButtons.view)
+        if self.legacyChrome {
+            self.glassBackgroundContainer.contentView.addSubview(self.sendActionButtons.view)
+        } else {
+            self.textInputContainerBackgroundView.contentView.addSubview(self.sendActionButtons.view)
+        }
         self.glassBackgroundContainer.contentView.addSubview(self.mediaActionButtons.view)
         self.textInputContainerBackgroundView.contentView.addSubview(self.counterTextNode.view)
         
@@ -4202,7 +4206,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // it goes with the glass as that gives under a finger (a drag on a voice draft's trim handles, a tap in the
         // text). Except where it is live glass of its own (bubble-free mode, outside the agent layout): live glass in a
         // glass's content renders nothing, so that one stays on the panel's glass, as it was.
-        let sendActionButtonsInField = isAgentLayout || !self.sendActionButtons.usesSendButtonGlass(interfaceState: interfaceState)
+        let sendActionButtonsInField = isAgentLayout || (!self.legacyChrome && !self.sendActionButtons.usesSendButtonGlass(interfaceState: interfaceState))
         let sendActionButtonsParent: UIView = sendActionButtonsInField ? self.textInputContainerBackgroundView.contentView : self.glassBackgroundContainer.contentView
         let sendActionButtonsOffset: CGPoint = sendActionButtonsInField ? textInputContainerBackgroundFrame.origin : CGPoint()
         var sendActionButtonsTransition = transition
@@ -4287,9 +4291,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         transition.updateTransformScale(node: self.sendActionButtons, scale: CGPoint(x: sendActionsScale, y: sendActionsScale))
         sendActionButtonsTransition.updatePosition(node: self.sendActionButtons, position: sendActionButtonsFrame.offsetBy(dx: -sendActionButtonsOffset.x, dy: -sendActionButtonsOffset.y).center)
         if sendActionButtonsInField, sendActionButtonsParent.subviews.last !== self.sendActionButtons.view {
-            // Over what the field adds later (a voice draft's waveform, its accessory buttons, dictation's pieces), as
-            // when it was over the whole field.
             sendActionButtonsParent.bringSubviewToFront(self.sendActionButtons.view)
+        } else if self.legacyChrome && !sendActionButtonsInField && self.mediaActionButtons.view.superview === sendActionButtonsParent {
+            if sendActionsScale > 0.5 {
+                sendActionButtonsParent.insertSubview(self.sendActionButtons.view, aboveSubview: self.mediaActionButtons.view)
+            } else {
+                sendActionButtonsParent.insertSubview(self.sendActionButtons.view, belowSubview: self.mediaActionButtons.view)
+            }
         }
         
         transition.updateBounds(node: self.sendActionButtons, bounds: CGRect(origin: CGPoint(), size: sendActionButtonsFrame.size))

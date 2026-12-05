@@ -161,7 +161,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     private var statusBarIsLight = false
     /// Over the open photo's light top the status bar is dark whatever the theme (`updateStatusBar(isLight:isOverLightPhoto:)`).
     private var statusBarIsOverLightPhoto = false
-    private var appliedNavigationBarData: (glass: PeerInfoNavigationGlass, theme: PresentationTheme, strings: PresentationStrings, data: NavigationBarPresentationData)?
+    private var appliedNavigationBarData: (glass: PeerInfoNavigationGlass, theme: PresentationTheme, strings: PresentationStrings, accent: UInt32?, data: NavigationBarPresentationData)?
 
     private let readyValue = Promise<Bool>()
     private var didSetReady = false
@@ -728,6 +728,8 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     private var ayuRealOrbitGifts: [ProfileGiftOrbitsView.Gift] = []
     private var ayuEntry: AyuGramProfileEntry?
+    private var ayuCoverMedia: AyuGramProfileLocalMedia?
+    private var ayuListMedia: AyuGramProfileLocalMedia?
     private var ayuFakeItems: [AyuGramFakeNftItem] = []
     private var ayuFakeGifts: [String: StarGift.UniqueGift] = [:]
     private var ayuExtrasPeerId: EnginePeer.Id?
@@ -757,11 +759,15 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             guard let self else {
                 return
             }
-            if self.ayuExtrasDelivered && self.ayuEntry == entry && self.ayuFakeItems == fakeItems {
+            let coverMedia = ayuProfileCoverMedia(peerId: peer.id)
+            let listMedia = ayuProfileListMedia(peerId: peer.id)
+            if self.ayuExtrasDelivered && self.ayuEntry == entry && self.ayuFakeItems == fakeItems && self.ayuCoverMedia == coverMedia && self.ayuListMedia == listMedia {
                 return
             }
             self.ayuExtrasDelivered = true
             self.ayuEntry = entry
+            self.ayuCoverMedia = coverMedia
+            self.ayuListMedia = listMedia
             self.ayuFakeItems = fakeItems
             if self.orbitGiftsContext != nil {
                 let gifts = self.ayuMergedOrbitGifts()
@@ -789,6 +795,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
                 return
             }
             self.ayuRelayoutScheduled = false
+            self.applyAppearance(transition: .immediate)
             self.relayoutPage()
         }
     }
@@ -798,6 +805,13 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             return false
         }
         return ayuProfileCoverMedia(peerId: peerId) != nil
+    }
+
+    var ayuAccentRGB: UInt32? {
+        guard let data = self.currentData, data.savedMessagesPeer == nil, let peerId = data.peer?.id else {
+            return nil
+        }
+        return ayuProfileStyle(peerId: peerId)?.accent
     }
 
     func ayuDesignInfo() -> AyuProfileDesignInfo? {
@@ -1027,13 +1041,18 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         let glass: PeerInfoNavigationGlass = self.widgetPage != nil ? .plain : self.navigationGlass
         // A hand-stepped fade owns the bar's glass until it ends (its last step applies the glass).
         if let navigationBar = self.navigationBar, self.glassFade == nil || self.widgetPage != nil {
+            let ayuAccent = self.widgetPage == nil ? self.ayuAccentRGB : nil
             let data: NavigationBarPresentationData
-            if let applied = self.appliedNavigationBarData, applied.glass == glass, applied.theme === self.presentationData.theme, applied.strings === self.presentationData.strings {
+            if let applied = self.appliedNavigationBarData, applied.glass == glass, applied.theme === self.presentationData.theme, applied.strings === self.presentationData.strings, applied.accent == ayuAccent {
                 data = applied.data
             } else {
                 let base = NavigationBarPresentationData(presentationData: self.presentationData)
-                data = NavigationBarPresentationData(theme: peerInfoNavigationBarTheme(glass: glass, base: base.theme), strings: base.strings)
-                self.appliedNavigationBarData = (glass, self.presentationData.theme, self.presentationData.strings, data)
+                var barTheme = peerInfoNavigationBarTheme(glass: glass, base: base.theme)
+                if let ayuAccent {
+                    barTheme = peerInfoNavigationBarTheme(glassTintColor: barTheme.glassTintColor, buttonColor: UIColor(rgb: ayuAccent), base: base.theme)
+                }
+                data = NavigationBarPresentationData(theme: barTheme, strings: base.strings)
+                self.appliedNavigationBarData = (glass, self.presentationData.theme, self.presentationData.strings, ayuAccent, data)
             }
             // A no-op unless the container replaced it: the bar compares its theme by identity.
             navigationBar.updatePresentationData(data, transition: transition)

@@ -113,17 +113,13 @@ func ayuGramSpotifySettingsMenu(context: AccountContext, showPlayer: Bool, prese
                 ayuGramOpenSpotifyPlayer(context: context, present: present)
             }))
         }
-        if spotify.connection == .connected || spotify.connection == .connecting {
+        if spotify.connection == .connected || spotify.connection == .connecting || spotify.hasSession {
             actions.append(TextAlertAction(type: .destructiveAction, title: i18n("Ayu.Spotify.Disconnect", locale), action: {
                 spotify.disconnect()
             }))
         } else {
             actions.append(TextAlertAction(type: showPlayer ? .genericAction : .defaultAction, title: i18n("Ayu.Spotify.Connect", locale), action: {
-                if spotify.lastError == .connection {
-                    spotify.authorize()
-                } else {
-                    spotify.connect()
-                }
+                spotify.connect()
             }))
         }
         actions.append(TextAlertAction(type: .genericAction, title: i18n("Ayu.Spotify.ClientId", locale), action: {
@@ -142,9 +138,7 @@ func ayuGramSpotifySettingsMenu(context: AccountContext, showPlayer: Bool, prese
     actions.append(TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}))
 
     var text = i18n("Ayu.Spotify.Info", locale) + "\n\n" + i18n("Ayu.Spotify.StatusLine", locale, ayuGramSpotifyStatusText(locale: locale))
-    if spotify.isConfigured && !spotify.isSpotifyInstalled {
-        text += "\n" + i18n("Ayu.Spotify.NotInstalled", locale)
-    } else if let error = spotify.lastError {
+    if let error = spotify.lastError {
         switch error {
         case .notInstalled:
             text += "\n" + i18n("Ayu.Spotify.NotInstalled", locale)

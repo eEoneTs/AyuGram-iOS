@@ -163,6 +163,7 @@ public extension AyuGramSettings {
 public struct AyuGramExtraSettings: Codable, Equatable {
     /// Save, copy, share and forward content of protected chats.
     public var ignoreCopyProtection = true
+    public var ignoreIOSRestrictions = true
     /// Screenshots and screen recordings of protected and secret content.
     public var allowScreenshots = true
     /// While online status is hidden, report offline after each sent message.
@@ -190,6 +191,8 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var profileV2 = true
     public var chatListV2 = false
     public var legacyPlayer = false
+    public var lyricsRomanization = true
+    public var musicLinkCards = true
     /// Keeps the app running in the background with silent audio and posts local notifications: 0 off, -1 always, else minutes after leaving the app.
 
     public var sendsSilently: Bool {
@@ -202,6 +205,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AyuGramExtraSettings()
         self.ignoreCopyProtection = try container.decodeIfPresent(Bool.self, forKey: .ignoreCopyProtection) ?? defaults.ignoreCopyProtection
+        self.ignoreIOSRestrictions = try container.decodeIfPresent(Bool.self, forKey: .ignoreIOSRestrictions) ?? defaults.ignoreIOSRestrictions
         self.allowScreenshots = try container.decodeIfPresent(Bool.self, forKey: .allowScreenshots) ?? defaults.allowScreenshots
         self.offlineAfterSending = try container.decodeIfPresent(Bool.self, forKey: .offlineAfterSending) ?? defaults.offlineAfterSending
         self.readOnSend = try container.decodeIfPresent(Bool.self, forKey: .readOnSend) ?? defaults.readOnSend
@@ -224,6 +228,8 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: .profileV2) ?? defaults.profileV2
         self.chatListV2 = try container.decodeIfPresent(Bool.self, forKey: .chatListV2) ?? defaults.chatListV2
         self.legacyPlayer = try container.decodeIfPresent(Bool.self, forKey: .legacyPlayer) ?? defaults.legacyPlayer
+        self.lyricsRomanization = try container.decodeIfPresent(Bool.self, forKey: .lyricsRomanization) ?? defaults.lyricsRomanization
+        self.musicLinkCards = try container.decodeIfPresent(Bool.self, forKey: .musicLinkCards) ?? defaults.musicLinkCards
     }
 }
 

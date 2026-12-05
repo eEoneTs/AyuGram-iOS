@@ -68,11 +68,11 @@ private enum AyuScreenPage: Equatable {
 private enum AyuScreenToggle: Equatable {
     case ghost, read, online, typing, recording, uploading, stories
     case offlineAfterSending, readOnSend, quickToggle
-    case ignoreProtection, screenshots
+    case ignoreProtection, screenshots, ignoreIOSRestrictions
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer
+    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards
 }
 
 private enum AyuScreenLink: Equatable {
@@ -80,6 +80,7 @@ private enum AyuScreenLink: Equatable {
     case page(AyuScreenPage)
     case profileDesigner
     case spotify
+    case sensitiveContent
 }
 
 private enum AyuScreenTint: Equatable {
@@ -247,6 +248,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.header(id: 400, section: .content, text: s("Ayu.ContentSection")))
     entries.append(.toggle(id: 410, section: .content, key: .ignoreProtection, symbol: "lock.open.fill", tint: .orange, title: s("Ayu.IgnoreProtection"), subtitle: s("Ayu.IgnoreProtectionInfo"), value: extra.ignoreCopyProtection, enabled: true))
     entries.append(.toggle(id: 420, section: .content, key: .screenshots, symbol: "camera.fill", tint: .gray, title: s("Ayu.AllowScreenshots"), subtitle: s("Ayu.AllowScreenshotsInfo"), value: extra.allowScreenshots, enabled: true))
+    entries.append(.toggle(id: 425, section: .content, key: .ignoreIOSRestrictions, symbol: "eye.fill", tint: .blue, title: s("Ayu.IgnoreIOSRestrictions"), subtitle: s("Ayu.IgnoreIOSRestrictionsInfo"), value: extra.ignoreIOSRestrictions, enabled: true))
+    entries.append(.link(id: 428, section: .content, link: .sensitiveContent, symbol: "exclamationmark.shield.fill", tint: .red, title: s("Ayu.SensitiveContent"), label: ""))
     entries.append(.footer(id: 430, section: .content, text: s("Ayu.ContentFooter")))
 
     entries.append(.header(id: 431, section: .chats, text: s("Ayu.ChatsSection")))
@@ -311,8 +314,11 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 637, section: .client, key: .chatListV2, symbol: "bubble.left.and.text.bubble.right.fill", tint: .indigo, title: s("Ayu.ChatListV2"), subtitle: s("Ayu.ChatListV2Info") + (extra.chatListV2 != AyuGramSettings.chatListV2AtLaunch ? "\n" + s("Ayu.RestartPending") : ""), value: extra.chatListV2, enabled: true))
     if AyuSpotify.shared.isAvailable {
         entries.append(.link(id: 639, section: .client, link: .spotify, symbol: "dot.radiowaves.left.and.right", tint: .green, title: s("Ayu.Spotify.Title"), label: ayuGramSpotifyStatusText(locale: data.strings.baseLanguageCode)))
+        entries.append(.toggle(id: 642, section: .client, key: .appleMusic, symbol: "music.note.list", tint: .red, title: s("Ayu.AppleMusic"), subtitle: s(AyuSpotify.shared.isAppleMusicDenied ? "Ayu.AppleMusicDenied" : "Ayu.AppleMusicInfo"), value: AyuSpotify.shared.isAppleMusicEnabled && !AyuSpotify.shared.isAppleMusicDenied, enabled: true))
     }
     entries.append(.toggle(id: 638, section: .client, key: .legacyPlayer, symbol: "music.note", tint: .pink, title: s("Ayu.LegacyPlayer"), subtitle: s("Ayu.LegacyPlayerInfo"), value: extra.legacyPlayer, enabled: true))
+    entries.append(.toggle(id: 641, section: .client, key: .lyricsRomanization, symbol: "character.textbox", tint: .purple, title: s("Ayu.LyricsRomanization"), subtitle: s("Ayu.LyricsRomanizationInfo"), value: extra.lyricsRomanization, enabled: true))
+    entries.append(.toggle(id: 643, section: .client, key: .musicLinkCards, symbol: "music.note.list", tint: .pink, title: s("Ayu.MusicLinkCards"), subtitle: s("Ayu.MusicLinkCardsInfo"), value: extra.musicLinkCards, enabled: true))
     if UIScreen.main.maximumFramesPerSecond > 60 {
         entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
     }
@@ -358,6 +364,7 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .quickToggle: settings.updateExtra { $0.ghostQuickToggle = value }
     case .ignoreProtection: settings.updateExtra { $0.ignoreCopyProtection = value }
     case .screenshots: settings.updateExtra { $0.allowScreenshots = value }
+    case .ignoreIOSRestrictions: settings.updateExtra { $0.ignoreIOSRestrictions = value }
     case .premium: settings.updateClient { $0.localPremium = value }
     case .scheduleInGhost: settings.updateExtra { $0.scheduleInGhost = value }
     case .disableAds: settings.updateExtra { $0.disableAds = value }
@@ -398,6 +405,12 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         settings.updateExtra { $0.profileV2 = value }
     case .legacyPlayer:
         settings.updateExtra { $0.legacyPlayer = value }
+    case .lyricsRomanization:
+        settings.updateExtra { $0.lyricsRomanization = value }
+    case .musicLinkCards:
+        settings.updateExtra { $0.musicLinkCards = value }
+    case .appleMusic:
+        AyuSpotify.shared.isAppleMusicEnabled = value
     case .chatListV2:
         settings.updateExtra { $0.chatListV2 = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -482,6 +495,20 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         ayuGramHiddenChatsMenu(context: context, present: present)
     case .spotify:
         ayuGramSpotifySettingsMenu(context: context, showPlayer: true, present: present)
+    case .sensitiveContent:
+        let locale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+        let _ = (contentSettingsConfiguration(network: context.account.network)
+        |> deliverOnMainQueue).startStandalone(next: { config in
+            guard config.canAdjustSensitiveContent else {
+                ayuHiddenSettingsToast(context: context, text: i18n("Ayu.SensitiveContentUnavailable", locale), present: present)
+                return
+            }
+            let nextValue = !config.sensitiveContentEnabled
+            let _ = (updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: nextValue)
+            |> deliverOnMainQueue).startStandalone(completed: {
+                ayuHiddenSettingsToast(context: context, text: i18n(nextValue ? "Ayu.SensitiveContentEnabled" : "Ayu.SensitiveContentDisabled", locale), present: present)
+            })
+        })
     case .deepLinks:
         push(ayuGramDeepLinksController(context: context))
     case .effects:
@@ -805,6 +832,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("confirmread", .confirmRead, "Ayu.ConfirmReadReceipt", false),
     ("ignoreprotection", .ignoreProtection, "Ayu.IgnoreProtection", false),
     ("screenshots", .screenshots, "Ayu.AllowScreenshots", false),
+    ("ignoreiosrestrictions", .ignoreIOSRestrictions, "Ayu.IgnoreIOSRestrictions", false),
     ("disableads", .disableAds, "Ayu.DisableAds", false),
     ("disablelinkwarning", .disableLinkWarning, "Ayu.DisableLinkWarning", false),
     ("disablegreeting", .disableGreeting, "Ayu.DisableGreeting", false),
@@ -824,6 +852,9 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("profilev2", .profileV2, "Ayu.ProfileV2", false),
     ("chatlistv2", .chatListV2, "Ayu.ChatListV2", false),
     ("legacyplayer", .legacyPlayer, "Ayu.LegacyPlayer", false),
+    ("romanization", .lyricsRomanization, "Ayu.LyricsRomanization", false),
+    ("musiclinkcards", .musicLinkCards, "Ayu.MusicLinkCards", false),
+    ("applemusic", .appleMusic, "Ayu.AppleMusic", false),
     ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
 ]
 

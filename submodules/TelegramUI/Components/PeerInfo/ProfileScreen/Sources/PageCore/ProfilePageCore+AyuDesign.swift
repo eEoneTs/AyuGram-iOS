@@ -38,8 +38,14 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
     var serverPresenceInFlight = false
     var serverPresenceTimer: SwiftSignalKit.Timer?
     let serverPresenceDisposable = MetaDisposable()
+    var lastLayoutWidth: CGFloat = 0.0
+    private var panStartItem: AyuGramProfileLayoutItem?
+    private var panStartKey: String?
+    private var panStartWidth: CGFloat = 0.0
+    private var pinchStartItem: AyuGramProfileLayoutItem?
+    private var pinchStartKey: String?
 
-    static let hitOrder: [String] = ["server", "balance", "status", "title", "music", "avatar", "bubbles"]
+    static let hitOrder: [String] = ["server", "balance", "status", "title", "music", "buttons", "avatar", "bubbles"]
 
     deinit {
         if let observer = self.observer {
@@ -50,7 +56,9 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        return true
+        let ownsFirst = self.recognizers.contains(where: { $0 === gestureRecognizer })
+        let ownsSecond = self.recognizers.contains(where: { $0 === otherGestureRecognizer })
+        return ownsFirst && ownsSecond
     }
 
     @objc func tapped(_ recognizer: UITapGestureRecognizer) {
@@ -65,25 +73,38 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
             return
         }
         let designer = AyuGramProfileDesigner.shared
-        if recognizer.state == .began {
+        switch recognizer.state {
+        case .began:
             let point = recognizer.location(in: view)
-            if let selected = designer.selected, let frame = self.frames[selected], frame.insetBy(dx: -8.0, dy: -8.0).contains(point) {
-            } else if let hit = self.hit(point) {
-                designer.selected = hit
+            let target: String?
+            if let selected = designer.selected, let frame = self.frames[selected], frame.insetBy(dx: -12.0, dy: -12.0).contains(point) {
+                target = selected
+            } else {
+                target = self.hit(point)
+                if let target {
+                    designer.selected = target
+                }
             }
-        }
-        if recognizer.state == .ended || recognizer.state == .cancelled {
+            self.panStartKey = target
+            self.panStartItem = target.map { designer.item($0) }
+            self.panStartWidth = width
+        case .changed:
+            guard let key = self.panStartKey ?? designer.selected, let start = self.panStartItem else {
+                return
+            }
+            let referenceWidth = self.panStartWidth > 0.0 ? self.panStartWidth : width
+            let translation = recognizer.translation(in: view)
+            designer.update(key) { item in
+                item.x = start.x + Double(translation.x / referenceWidth)
+                item.y = start.y + Double(translation.y / referenceWidth)
+            }
+        case .ended, .cancelled, .failed:
+            self.panStartKey = nil
+            self.panStartItem = nil
+            self.panStartWidth = 0.0
             self.core?.pageMotion.inputsChanged()
-            return
-        }
-        guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
-            return
-        }
-        let translation = recognizer.translation(in: view)
-        recognizer.setTranslation(CGPoint(), in: view)
-        designer.update(selected) { item in
-            item.x += Double(translation.x / width)
-            item.y += Double(translation.y / width)
+        default:
+            break
         }
     }
 
@@ -92,26 +113,35 @@ final class AyuProfileDesignerContext: NSObject, UIGestureRecognizerDelegate {
             return
         }
         let designer = AyuGramProfileDesigner.shared
-        if recognizer.state == .began, designer.selected == nil {
-            designer.selected = self.hit(recognizer.location(in: view))
-        }
-        if recognizer.state == .ended || recognizer.state == .cancelled {
+        switch recognizer.state {
+        case .began:
+            var target = designer.selected
+            if target == nil {
+                target = self.hit(recognizer.location(in: view))
+                designer.selected = target
+            }
+            self.pinchStartKey = target
+            self.pinchStartItem = target.map { designer.item($0) }
+        case .changed:
+            guard let key = self.pinchStartKey ?? designer.selected, let start = self.pinchStartItem else {
+                return
+            }
+            let scale = Double(recognizer.scale)
+            designer.update(key) { item in
+                item.scale = start.scale * scale
+            }
+        case .ended, .cancelled, .failed:
+            self.pinchStartKey = nil
+            self.pinchStartItem = nil
             self.core?.pageMotion.inputsChanged()
-            return
-        }
-        guard let selected = designer.selected, recognizer.state == .began || recognizer.state == .changed else {
-            return
-        }
-        let scale = recognizer.scale
-        recognizer.scale = 1.0
-        designer.update(selected) { item in
-            item.scale *= Double(scale)
+        default:
+            break
         }
     }
 
     func hit(_ point: CGPoint) -> String? {
         for key in AyuProfileDesignerContext.hitOrder {
-            if let frame = self.frames[key], frame.insetBy(dx: -8.0, dy: -8.0).contains(point) {
+            if let frame = self.frames[key], frame.insetBy(dx: -12.0, dy: -12.0).contains(point) {
                 return key
             }
         }
@@ -190,8 +220,10 @@ extension ProfilePageCore {
         let key = ObjectIdentifier(layer)
         let current = layer.opacity
         var base = current
-        if let entry = designer.opacity[key], abs(entry.applied - current) < 0.0001 {
+        if let entry = designer.opacity[key], abs(entry.applied - current) < 0.001 {
             base = entry.base
+        } else if current < 0.001 {
+            base = 1.0
         }
         if value >= 0.999 {
             if designer.opacity.removeValue(forKey: key) != nil {
@@ -291,11 +323,18 @@ extension ProfilePageCore {
             guard self.ayuDesigner.info?.designing == true else {
                 return
             }
+            let currentWidth = self.pageScroller.bounds.width
+            if self.ayuDesigner.lastLayoutWidth > 0.0 && abs(currentWidth - self.ayuDesigner.lastLayoutWidth) > 0.5 {
+                self.ayuDesigner.lastLayoutWidth = currentWidth
+                self.pageMotion.inputsChanged()
+                return
+            }
+            let factor = self.ayuDesignFactor(scroll: self.pageScroller.offset, expand: self.pageMotion.value(.expand))
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            self.headerView.ayuDesignPoses = self.ayuHeaderDesignPoses(factor: 1.0)
+            self.headerView.ayuDesignPoses = self.ayuHeaderDesignPoses(factor: factor)
             self.headerView.ayuApplyDesignPosesOnly()
-            self.ayuApplyPageDesign(factor: 1.0)
+            self.ayuApplyPageDesign(factor: factor)
             CATransaction.commit()
         }
     }
@@ -307,14 +346,18 @@ extension ProfilePageCore {
 
     func ayuApplyPageDesign(factor: CGFloat) {
         let hasInfo = self.ayuDesigner.info != nil
+        let buttonsView = self.host?.pageCoreIslandAnchorView
         if !hasInfo && self.ayuDesigner.opacity.isEmpty && self.ayuDesigner.frames.isEmpty {
-            for view in [self.balancePillView as UIView?, self.musicIslandView as UIView?].compactMap({ $0 }) {
+            for view in [self.balancePillView as UIView?, self.musicIslandView as UIView?, buttonsView].compactMap({ $0 }) {
                 if !CATransform3DIsIdentity(view.layer.sublayerTransform) {
                     view.layer.sublayerTransform = CATransform3DIdentity
                 }
                 if view.transform != .identity {
                     view.transform = .identity
                 }
+            }
+            if let buttonsView {
+                buttonsView.isUserInteractionEnabled = true
             }
             for view in [self.giftOrbits?.backContainer, self.giftOrbits?.frontContainer].compactMap({ $0 }) {
                 if !CATransform3DIsIdentity(view.layer.sublayerTransform) {
@@ -326,11 +369,16 @@ extension ProfilePageCore {
         let balancePose = self.ayuDesignPose("balance", factor: factor)
         let musicPose = self.ayuDesignPose("music", factor: factor)
         let bubblesPose = self.ayuDesignPose("bubbles", factor: factor)
+        let buttonsPose = self.ayuDesignPose("buttons", factor: factor)
         if let view = self.balancePillView {
             self.ayuDesignApplyView(view, pose: balancePose)
         }
         if let view = self.musicIslandView {
             self.ayuDesignApplyView(view, pose: musicPose)
+        }
+        if let buttonsView {
+            self.ayuDesignApplyView(buttonsView, pose: buttonsPose)
+            buttonsView.isUserInteractionEnabled = self.ayuDesigner.info?.designing == true ? false : (buttonsPose.alpha > 0.01)
         }
         var avatarPivot: CGPoint?
         if let orbits = self.giftOrbits {
@@ -347,6 +395,7 @@ extension ProfilePageCore {
             self.ayuRemoveDesignerGestures()
             return
         }
+        self.ayuDesigner.lastLayoutWidth = self.pageScroller.bounds.width
         var frames: [String: CGRect] = [:]
         for key in ["avatar", "title", "status", "server"] {
             if let rect = self.headerView.ayuDesignFrame(key, in: gestureView), rect.width > 1.0, rect.height > 1.0 {
@@ -358,6 +407,9 @@ extension ProfilePageCore {
         }
         if let view = self.musicIslandView, view.superview != nil, !view.isHidden {
             frames["music"] = view.convert(view.bounds, to: gestureView)
+        }
+        if let buttonsView, buttonsView.superview != nil, !buttonsView.isHidden, buttonsView.bounds.width > 1.0, buttonsView.bounds.height > 1.0 {
+            frames["buttons"] = buttonsView.convert(buttonsView.bounds, to: gestureView)
         }
         if let orbits = self.giftOrbits, let pivot = avatarPivot, orbits.frontContainer.superview != nil {
             let center = orbits.frontContainer.convert(pivot, to: gestureView)
@@ -384,6 +436,7 @@ extension ProfilePageCore {
         pan.maximumNumberOfTouches = 1
         let pinch = UIPinchGestureRecognizer(target: designer, action: #selector(AyuProfileDesignerContext.pinched(_:)))
         for recognizer in [tap, pan, pinch] as [UIGestureRecognizer] {
+            recognizer.cancelsTouchesInView = true
             recognizer.delegate = designer
             view.addGestureRecognizer(recognizer)
         }
@@ -395,6 +448,7 @@ extension ProfilePageCore {
         self.pageScroller.isScrollEnabled = false
         if abs(self.pageScroller.offset) > 0.5 {
             self.pageScroller.setOffset(0.0)
+            self.pageMotion.inputsChanged()
         }
     }
 

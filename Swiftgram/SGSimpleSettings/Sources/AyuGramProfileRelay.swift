@@ -230,7 +230,7 @@ public struct AyuGramProfileLayoutItem: Codable, Equatable {
 
     public static let identity = AyuGramProfileLayoutItem(x: 0.0, y: 0.0, scale: 1.0, alpha: 1.0, hidden: false)
 
-    public static let elements: [String] = ["avatar", "title", "status", "server", "balance", "music", "bubbles"]
+    public static let elements: [String] = ["avatar", "title", "status", "server", "balance", "music", "bubbles", "buttons"]
 
     public init(x: Double, y: Double, scale: Double, alpha: Double, hidden: Bool) {
         self.x = AyuGramProfileStyle.clamp(x, -0.6, 0.6, 0.0)
@@ -299,7 +299,7 @@ public struct AyuGramProfileStyle: Codable, Equatable {
         guard value.isFinite else {
             return fallback
         }
-        return (max(minValue, min(maxValue, value)) * 100.0).rounded() / 100.0
+        return (max(minValue, min(maxValue, value)) * 1000.0).rounded() / 1000.0
     }
 
     static func color(_ value: Any?) -> UInt32? {
@@ -1164,18 +1164,9 @@ public final class AyuGramProfileRelay {
         self.downloading.insert(name)
         self.lock.unlock()
         let target = AyuGramProfileRelay.mediaDirectory.appendingPathComponent(name)
-        self.session.downloadTask(with: URLRequest(url: remote, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60.0), completionHandler: { [weak self] location, response, _ in
+        let finishDownload: (Bool) -> Void = { [weak self] success in
             guard let self else {
                 return
-            }
-            var success = false
-            if let location, (response as? HTTPURLResponse)?.statusCode == 200 {
-                let size = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.intValue ?? 0
-                if size > 0 && size <= 24 * 1024 * 1024 {
-                    try? FileManager.default.createDirectory(at: AyuGramProfileRelay.mediaDirectory, withIntermediateDirectories: true)
-                    try? FileManager.default.removeItem(at: target)
-                    success = (try? FileManager.default.moveItem(at: location, to: target)) != nil
-                }
             }
             self.lock.lock()
             self.downloading.remove(name)
@@ -1190,13 +1181,38 @@ public final class AyuGramProfileRelay {
                     self?.trimMediaCache()
                 }
                 self.notify([rawId])
-                if background.isVideo {
-                    AyuGramProfileRelay.compactVideo(at: target, completion: { [weak self] changed in
-                        if changed {
-                            self?.notify([rawId])
-                        }
-                    })
+            }
+        }
+        self.session.downloadTask(with: URLRequest(url: remote, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60.0), completionHandler: { location, response, _ in
+            guard let location, (response as? HTTPURLResponse)?.statusCode == 200 else {
+                finishDownload(false)
+                return
+            }
+            let size = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.intValue ?? 0
+            guard size > 0 && size <= 24 * 1024 * 1024 else {
+                finishDownload(false)
+                return
+            }
+            try? FileManager.default.createDirectory(at: AyuGramProfileRelay.mediaDirectory, withIntermediateDirectories: true)
+            if background.isVideo {
+                let ext = target.pathExtension.isEmpty ? "mp4" : target.pathExtension
+                let staging = AyuGramProfileRelay.mediaDirectory.appendingPathComponent("stage_" + UUID().uuidString + "." + ext)
+                guard (try? FileManager.default.moveItem(at: location, to: staging)) != nil else {
+                    finishDownload(false)
+                    return
                 }
+                AyuGramProfileRelay.compactVideo(at: staging, completion: { _ in
+                    try? FileManager.default.removeItem(at: target)
+                    let moved = (try? FileManager.default.moveItem(at: staging, to: target)) != nil
+                    if !moved {
+                        try? FileManager.default.removeItem(at: staging)
+                    }
+                    finishDownload(moved)
+                })
+            } else {
+                try? FileManager.default.removeItem(at: target)
+                let moved = (try? FileManager.default.moveItem(at: location, to: target)) != nil
+                finishDownload(moved)
             }
         }).resume()
     }
@@ -1258,13 +1274,32 @@ public final class AyuGramProfileRelay {
         }
         let target = AyuGramProfileRelay.mediaDirectory.appendingPathComponent(name)
         try? FileManager.default.createDirectory(at: AyuGramProfileRelay.mediaDirectory, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: target)
-        if (try? FileManager.default.copyItem(at: file, to: target)) != nil {
-            self.lock.lock()
-            self.existingMedia.insert(name)
-            self.lock.unlock()
-            if background.isVideo {
-                AyuGramProfileRelay.compactVideo(at: target, completion: { _ in })
+        if background.isVideo {
+            let ext = target.pathExtension.isEmpty ? "mp4" : target.pathExtension
+            let staging = AyuGramProfileRelay.mediaDirectory.appendingPathComponent("stage_" + UUID().uuidString + "." + ext)
+            guard (try? FileManager.default.copyItem(at: file, to: staging)) != nil else {
+                return
+            }
+            AyuGramProfileRelay.compactVideo(at: staging, completion: { [weak self] _ in
+                try? FileManager.default.removeItem(at: target)
+                let moved = (try? FileManager.default.moveItem(at: staging, to: target)) != nil
+                if !moved {
+                    try? FileManager.default.removeItem(at: staging)
+                    return
+                }
+                guard let self else {
+                    return
+                }
+                self.lock.lock()
+                self.existingMedia.insert(name)
+                self.lock.unlock()
+            })
+        } else {
+            try? FileManager.default.removeItem(at: target)
+            if (try? FileManager.default.copyItem(at: file, to: target)) != nil {
+                self.lock.lock()
+                self.existingMedia.insert(name)
+                self.lock.unlock()
             }
         }
     }

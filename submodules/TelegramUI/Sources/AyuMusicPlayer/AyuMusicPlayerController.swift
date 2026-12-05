@@ -956,7 +956,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
                     self?.openSpotifySetup()
                 }
             case .disconnected:
-                if shared.lastError == .notInstalled || !shared.isSpotifyInstalled {
+                if shared.lastError == .notInstalled {
                     self.spotifyPanel.update(symbol: "exclamationmark.circle.fill", title: i18n("Ayu.Spotify.NotInstalled", self.locale), text: i18n("Ayu.Spotify.NotInstalledInfo", self.locale), button: nil, loading: false)
                     self.spotifyPanel.action = nil
                 } else {
@@ -1216,7 +1216,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
 
     private func updateStar() {
         if self.source == .spotify {
-            guard let track = self.currentTrack, track.spotifyURI != nil, !(self.spotifyState?.track.isAdvertisement ?? false) else {
+            guard let track = self.currentTrack, track.spotifyURI != nil, !(self.spotifyState?.track.isAdvertisement ?? false), !AyuSpotify.shared.isAppleMusicActive else {
                 self.starButton.isHidden = true
                 return
             }
@@ -1288,7 +1288,7 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let track = self.currentTrack
         if self.source == .spotify {
             if self.spotifyState != nil {
-                actions.append(UIAction(title: i18n("Ayu.Spotify.OpenApp", self.locale), image: UIImage(systemName: "arrow.up.forward.app"), handler: { _ in
+                actions.append(UIAction(title: AyuSpotify.shared.isAppleMusicActive ? i18n("Ayu.AppleMusic.Open", self.locale) : i18n("Ayu.Spotify.OpenApp", self.locale), image: UIImage(systemName: "arrow.up.forward.app"), handler: { _ in
                     AyuSpotify.shared.openSpotify()
                 }))
             }

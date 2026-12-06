@@ -307,10 +307,10 @@ public final class MediaPlaybackHeaderPanelComponent: Component {
             }
             let isVoiceOrVideo: Bool
             switch component.data.kind {
-            case .voice:
-                isVoiceOrVideo = true
             case .music:
                 isVoiceOrVideo = false
+            default:
+                isVoiceOrVideo = true
             }
             let state = self.makeInlineState(component: component)
             let fallback = ayuInlineMakeFallbackArtwork(title: state.title, isVoiceOrVideo: isVoiceOrVideo, isDark: component.theme.overallDarkAppearance)

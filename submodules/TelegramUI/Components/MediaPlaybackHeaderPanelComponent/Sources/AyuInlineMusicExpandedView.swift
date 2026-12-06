@@ -8,6 +8,7 @@ import AccountContext
 import TelegramPresentationData
 import TelegramStringFormatting
 import UniversalMediaPlayer
+import PhotoResources
 
 struct AyuInlineMusicState: Equatable {
     let trackId: String
@@ -119,7 +120,7 @@ func ayuInlineLoadTelegramArtwork(
             userContentType: contentType,
             reference: reference
         ).start()
-        let dataDisposable = (account.postbox.mediaBox.resourceData(resource.id)
+        let dataDisposable = (account.postbox.mediaBox.resourceData(resource)
         |> map { data -> UIImage? in
             guard data.complete else {
                 return nil
@@ -140,8 +141,17 @@ func ayuInlineLoadTelegramArtwork(
             completion(nil)
             return (nil, nil)
         }
-        let resource = albumArt.thumbnailResource
-        return fetchResource(resource: resource, reference: .standalone(resource: resource), contentType: .image)
+        let side = CGSize(width: 168.0, height: 168.0)
+        let artDisposable = (playerAlbumArt(engine: TelegramEngine(account: account), fileReference: nil, albumArt: albumArt, thumbnail: false, drawPlaceholderWhenEmpty: false)
+        |> map { generator -> UIImage? in
+            return generator(TransformImageArguments(corners: ImageCorners(), imageSize: side, boundingSize: side, intrinsicInsets: UIEdgeInsets()))?.generateImage()
+        }
+        |> deliverOnMainQueue).start(next: { image in
+            if let image {
+                completion(image)
+            }
+        })
+        return (artDisposable, nil)
 
     case let .voice(author, peer):
         if let targetPeer = author ?? peer, let representation = targetPeer.smallProfileImage {

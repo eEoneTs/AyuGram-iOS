@@ -3651,7 +3651,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 self?.composePressed()
             }))
         ]
-        let controller = makeContextController(presentationData: presentationData, source: .reference(ChatListHeaderBarContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), recognizer: nil, gesture: nil)
+        let controller = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), recognizer: nil, gesture: nil)
         self.presentInGlobalOverlay(controller)
     }
 

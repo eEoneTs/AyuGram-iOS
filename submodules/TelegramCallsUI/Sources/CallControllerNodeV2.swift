@@ -575,22 +575,9 @@ final class CallControllerNodeV2: ViewControllerTracingNode, CallControllerNodeP
             self.ayuFinishRecording()
             return
         }
-        let code = self.presentationData.strings.baseLanguageCode
-        let russian = code == "ru" || code == "be"
-        let ukrainian = code == "uk"
-        let title = ukrainian ? "Запис дзвінка" : (russian ? "Запись звонка" : "Record call")
-        let text = ukrainian ? "Запис розмови без згоди співрозмовника в багатьох країнах незаконний. Попередьте співрозмовника. Сигнал на початку запису почує й він. Запис збережеться в Обраному." : (russian ? "Запись разговора без согласия собеседника во многих странах незаконна. Предупредите собеседника. Сигнал в начале записи услышит и он. Запись сохранится в Избранном." : "Recording a conversation without the other person's consent is illegal in many countries. Let them know. The beep at the start is heard by them too. The recording is saved to Saved Messages.")
-        let withBeep = ukrainian ? "Записувати із сигналом" : (russian ? "Записывать с сигналом" : "Record with a beep")
-        let withoutBeep = ukrainian ? "Записувати без сигналу" : (russian ? "Записывать без сигнала" : "Record without a beep")
-        let controller = textAlertController(sharedContext: self.sharedContext, title: title, text: text, actions: [
-            TextAlertAction(type: .defaultAction, title: withBeep, action: { [weak self] in
-                self?.ayuStartRecording(beep: true)
-            }),
-            TextAlertAction(type: .genericAction, title: withoutBeep, action: { [weak self] in
-                self?.ayuStartRecording(beep: false)
-            }),
-            TextAlertAction(type: .genericAction, title: self.presentationData.strings.Common_Cancel, action: {})
-        ])
+        let controller = ayuCallRecordingAlert(sharedContext: self.sharedContext, strings: self.presentationData.strings, start: { [weak self] beep in
+            self?.ayuStartRecording(beep: beep)
+        })
         self.present?(controller)
     }
 
@@ -601,23 +588,7 @@ final class CallControllerNodeV2: ViewControllerTracingNode, CallControllerNodeP
 
     private func ayuFinishRecording() {
         self.callScreen.isRecording = false
-        let context = self.call.context
-        let peerTitle = self.call.peer?.debugDisplayTitle ?? ""
-        let code = self.presentationData.strings.baseLanguageCode
-        AyuCallRecording.stop(completion: { url, duration in
-            guard let url else {
-                return
-            }
-            let formatter = DateFormatter()
-            formatter.dateFormat = "dd.MM.yyyy HH:mm"
-            let stamp = formatter.string(from: Date())
-            let label = code == "uk" ? "Запис дзвінка" : ((code == "ru" || code == "be") ? "Запись звонка" : "Call recording")
-            let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value
-            let id = Int64.random(in: Int64.min ... Int64.max)
-            let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: url.path, randomId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: size, attributes: [.FileName(fileName: url.lastPathComponent), .Audio(isVoice: false, duration: Int(duration.rounded()), title: peerTitle.isEmpty ? label : label + " · " + peerTitle, performer: stamp, waveform: nil)], alternativeRepresentations: [])
-            let caption = label + (peerTitle.isEmpty ? "" : " · " + peerTitle) + " · " + stamp
-            let _ = enqueueMessages(account: context.account, peerId: context.account.peerId, messages: [.message(text: caption, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).startStandalone()
-        })
+        ayuFinishCallRecording(context: self.call.context, peerTitle: self.call.peer?.debugDisplayTitle ?? "", languageCode: self.presentationData.strings.baseLanguageCode)
     }
 
     func updateCallState(_ callState: PresentationCallState) {

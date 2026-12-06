@@ -74,7 +74,7 @@ func ayuProfileEffectiveEmojiStatus(user: TelegramUser, accountPeerId: EnginePee
         return user.emojiStatus
     }
     let hidesReal = ayuGramProfileHidesRealGifts(entry: entry, peerId: peerId, accountPeerId: accountPeerId)
-    if let slug = entry.statusSlug?.lowercased(), user.emojiStatus == nil || hidesReal, let gift = AyuGramFakeNftResolver.shared.cachedGift(slug: slug), let status = ayuGramFakeEmojiStatus(gift: ayuGramFakeDisplayGift(gift)) {
+    if let slug = entry.statusSlug?.lowercased(), let gift = AyuGramFakeNftResolver.shared.cachedGift(slug: slug), let status = ayuGramFakeEmojiStatus(gift: ayuGramFakeDisplayGift(gift)) {
         return status
     }
     if hidesReal, let status = user.emojiStatus, case .starGift = status.content {
@@ -105,8 +105,7 @@ func ayuProfileFakeStatusGift(user: TelegramUser, accountPeerId: EnginePeer.Id) 
     guard ayuGramProfileExtrasSupported(user.id), let entry = ayuGramProfileEntry(peerId: user.id, refresh: false), let slug = entry.statusSlug?.lowercased() else {
         return nil
     }
-    let hidesReal = ayuGramProfileHidesRealGifts(entry: entry, peerId: user.id, accountPeerId: accountPeerId)
-    guard user.emojiStatus == nil || hidesReal, let gift = AyuGramFakeNftResolver.shared.cachedGift(slug: slug) else {
+    guard let gift = AyuGramFakeNftResolver.shared.cachedGift(slug: slug) else {
         return nil
     }
     return ayuGramFakeDisplayGift(gift)

@@ -3155,6 +3155,10 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
     public func leave(terminateIfPossible: Bool) -> Signal<Bool, NoError> {
+        if AyuCallRecording.isRecording {
+            let presentationData = self.accountContext.sharedContext.currentPresentationData.with { $0 }
+            ayuFinishCallRecording(context: self.accountContext, peerTitle: self.stateValue.title ?? "", languageCode: presentationData.strings.baseLanguageCode)
+        }
         self.leaving = true
         if let callInfo = self.internalState.callInfo {
             if terminateIfPossible {

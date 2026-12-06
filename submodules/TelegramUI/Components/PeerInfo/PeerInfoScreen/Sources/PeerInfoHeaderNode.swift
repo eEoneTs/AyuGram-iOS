@@ -212,7 +212,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             return peer
         }
         let hidesReal = ayuGramProfileHidesRealGifts(entry: entry, peerId: user.id, accountPeerId: self.context.account.peerId)
-        if let slug = entry.statusSlug?.lowercased(), user.emojiStatus == nil || hidesReal, let gift = self.ayuFakeItems.first(where: { $0.nft.slug?.lowercased() == slug })?.displayGift, let status = ayuGramFakeEmojiStatus(gift: gift) {
+        if let slug = entry.statusSlug?.lowercased(), let gift = self.ayuFakeItems.first(where: { $0.nft.slug?.lowercased() == slug })?.displayGift, let status = ayuGramFakeEmojiStatus(gift: gift) {
             self.ayuFakeStatusGift = gift
             return .user(user.withUpdatedEmojiStatus(status))
         }

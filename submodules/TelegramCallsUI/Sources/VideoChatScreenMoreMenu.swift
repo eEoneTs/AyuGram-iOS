@@ -19,6 +19,7 @@ import TelegramPresentationData
 import ComponentFlow
 import MultilineTextComponent
 import AVFoundation
+import TelegramVoip
 
 private func resolvedEmojiKey(data: Data) -> [String] {
     let resolvedKey = stringForEmojiHashOfData(data, 4) ?? []
@@ -408,6 +409,27 @@ extension VideoChatScreenComponent.View {
                     return generateTintedImage(image: UIImage(bundleImageName: "Call/Context Menu/ShareScreen"), color: theme.actionSheet.primaryTextColor)
                 }, action: { _, _ in }, presentCaptureKitPicker: presentCaptureKitPicker), false))
             }
+        }
+
+        if callState.scheduleTimestamp == nil {
+            items.append(.action(ContextMenuActionItem(text: ayuCallRecordingMenuTitle(strings: environment.strings), icon: { theme -> UIImage? in
+                return generateTintedImage(image: UIImage(systemName: AyuCallRecording.isRecording ? "stop.circle" : "record.circle"), color: theme.actionSheet.primaryTextColor)
+            }, action: { [weak self] _, f in
+                f(.dismissWithoutContent)
+                guard let self, let environment = self.environment, let currentCall = self.currentCall else {
+                    return
+                }
+                let context = currentCall.accountContext
+                let peerTitle = self.peer?.debugDisplayTitle ?? ""
+                if AyuCallRecording.isRecording {
+                    ayuFinishCallRecording(context: context, peerTitle: peerTitle, languageCode: environment.strings.baseLanguageCode)
+                    return
+                }
+                let alert = ayuCallRecordingAlert(sharedContext: context.sharedContext, strings: environment.strings, forceTheme: environment.theme, start: { beep in
+                    AyuCallRecording.start(beep: beep)
+                })
+                environment.controller()?.present(alert, in: .window(.root))
+            })))
         }
 
         if canManageCall && !isConference {

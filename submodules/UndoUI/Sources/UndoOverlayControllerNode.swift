@@ -1563,18 +1563,24 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         
         self.undoButtonTextNode = ImmediateTextNode()
         self.undoButtonTextNode.displaysAsynchronously = false
-        self.undoButtonTextNode.attributedText = NSAttributedString(string: undoText, font: Font.regular(17.0), textColor: undoTextColor)
+        if AyuAndroidUI.isEnabled {
+            self.undoButtonTextNode.attributedText = NSAttributedString(string: undoText.uppercased(), font: Font.semibold(14.0), textColor: presentationData.theme.list.itemAccentColor)
+        } else {
+            self.undoButtonTextNode.attributedText = NSAttributedString(string: undoText, font: Font.regular(17.0), textColor: undoTextColor)
+        }
         
         self.undoButtonNode = HighlightTrackingButtonNode()
         
         self.panelNode = ASDisplayNode()
-        if presentationData.theme.overallDarkAppearance && !(self.appearance?.isBlurred == true) {
+        if AyuAndroidUI.isEnabled {
+            self.panelNode.backgroundColor = UIColor(rgb: 0x323232)
+        } else if presentationData.theme.overallDarkAppearance && !(self.appearance?.isBlurred == true) {
             self.panelNode.backgroundColor = presentationData.theme.rootController.tabBar.backgroundColor
         } else {
             self.panelNode.backgroundColor = .clear
         }
         self.panelNode.clipsToBounds = true
-        self.panelNode.cornerRadius = AyuLegacyUI.isEnabled ? 14.0 : 25.0
+        self.panelNode.cornerRadius = AyuAndroidUI.isEnabled ? 4.0 : (AyuLegacyUI.isEnabled ? 14.0 : 25.0)
 
         self.panelWrapperNode = ASDisplayNode()
         
@@ -1702,6 +1708,9 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         }
         
         self.panelNode.view.addSubview(self.effectView)
+        if AyuAndroidUI.isEnabled {
+            self.effectView.isHidden = true
+        }
         
         if self.additionalView != nil {
             self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
@@ -1934,7 +1943,7 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         let rightInset: CGFloat = 16.0
         var contentHeight: CGFloat = 20.0
         
-        let margin: CGFloat = self.appearance?.sideInset ?? 12.0
+        let margin: CGFloat = AyuAndroidUI.isEnabled ? 8.0 : (self.appearance?.sideInset ?? 12.0)
         
         let buttonTextSize = self.undoButtonTextNode.updateLayout(CGSize(width: 200.0, height: .greatestFiniteMagnitude))
         let horizontalLayout = undoOverlayHorizontalLayout(width: layout.size.width, safeInsets: layout.safeInsets, intrinsicInsets: layout.insets(options: []), metrics: layout.metrics, margin: margin, leadingInset: leftInset, trailingInset: rightInset, buttonWidth: self.undoButtonNode.supernode != nil ? buttonTextSize.width : nil, isNarrow: self.appearance?.isNarrow == true)

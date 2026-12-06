@@ -24,7 +24,7 @@ import ComponentDisplayAdapters
 import GlassBackgroundComponent
 import AnimatedTextComponent
 
-private let titleFont = Font.with(size: 17.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
+private let titleFont = AyuAndroidUI.isEnabled ? Font.with(size: 18.0, design: .regular, weight: .medium, traits: [.monospacedNumbers]) : Font.with(size: 17.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
 private let subtitleFont = Font.regular(13.0)
 
 public enum ChatTitleContent: Equatable {
@@ -1102,14 +1102,15 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
             }
         }
         
-        let activitySize = self.activityNode.updateLayout(CGSize(width: size.width - titleSideInset * 2.0, height: size.height), alignment: .center)
+        let activitySize = self.activityNode.updateLayout(CGSize(width: size.width - titleSideInset * 2.0, height: size.height), alignment: AyuAndroidUI.isEnabled ? .left : .center)
         let titleInfoSpacing: CGFloat = 0.0
         
         var activityFrame = CGRect()
         
         if activitySize.height.isZero {
-            titleFrame = CGRect(origin: CGPoint(x: floor((size.width - titleSize.width) / 2.0), y: floor((size.height - titleSize.height) / 2.0)), size: titleSize)
-            if titleFrame.size.width < size.width {
+            let titleX = AyuAndroidUI.isEnabled ? max(leftIconWidth, 4.0) : floor((size.width - titleSize.width) / 2.0)
+            titleFrame = CGRect(origin: CGPoint(x: titleX, y: floor((size.height - titleSize.height) / 2.0)), size: titleSize)
+            if !AyuAndroidUI.isEnabled && titleFrame.size.width < size.width {
                 titleFrame.origin.x = floor((size.width - titleFrame.width) / 2.0)
             }
             titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
@@ -1117,18 +1118,28 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
         } else {
             let combinedHeight = titleSize.height + activitySize.height + titleInfoSpacing
             
-            let contentWidth = max(titleSize.width + rightIconWidth, activitySize.width)
-            var contentX = floor((size.width - contentWidth) / 2.0)
-            contentX = max(contentX, 20.0)
-            
-            titleFrame = CGRect(origin: CGPoint(x: contentX + floor((contentWidth - titleSize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
-            
-            titleFrame.origin.x = max(titleFrame.origin.x, leftIconWidth)
-            titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
-            titleTransition.updateFrameAdditive(node: self.titleTextNode, frame: CGRect(origin: CGPoint(), size: titleFrame.size))
-            
-            activityFrame = CGRect(origin: CGPoint(x: titleFrame.minX + floor((titleFrame.width - activitySize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0) + titleSize.height + titleInfoSpacing), size: activitySize)
-            titleTransition.updateFrameAdditiveToCenter(node: self.activityNode, frame: activityFrame.offsetBy(dx: activitySize.width * 0.5, dy: 0.0))
+            if AyuAndroidUI.isEnabled {
+                let leftX = max(leftIconWidth, 4.0)
+                titleFrame = CGRect(origin: CGPoint(x: leftX, y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
+                titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
+                titleTransition.updateFrameAdditive(node: self.titleTextNode, frame: CGRect(origin: CGPoint(), size: titleFrame.size))
+                
+                activityFrame = CGRect(origin: CGPoint(x: leftX, y: floor((size.height - combinedHeight) / 2.0) + titleSize.height + titleInfoSpacing), size: activitySize)
+                titleTransition.updateFrameAdditiveToCenter(node: self.activityNode, frame: activityFrame.offsetBy(dx: activitySize.width * 0.5, dy: 0.0))
+            } else {
+                let contentWidth = max(titleSize.width + rightIconWidth, activitySize.width)
+                var contentX = floor((size.width - contentWidth) / 2.0)
+                contentX = max(contentX, 20.0)
+                
+                titleFrame = CGRect(origin: CGPoint(x: contentX + floor((contentWidth - titleSize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
+                
+                titleFrame.origin.x = max(titleFrame.origin.x, leftIconWidth)
+                titleTransition.updateFrameAdditive(view: self.titleContainerView, frame: titleFrame)
+                titleTransition.updateFrameAdditive(node: self.titleTextNode, frame: CGRect(origin: CGPoint(), size: titleFrame.size))
+                
+                activityFrame = CGRect(origin: CGPoint(x: titleFrame.minX + floor((titleFrame.width - activitySize.width) / 2.0), y: floor((size.height - combinedHeight) / 2.0) + titleSize.height + titleInfoSpacing), size: activitySize)
+                titleTransition.updateFrameAdditiveToCenter(node: self.activityNode, frame: activityFrame.offsetBy(dx: activitySize.width * 0.5, dy: 0.0))
+            }
         }
         
         if let image = self.titleLeftIconNode.image {

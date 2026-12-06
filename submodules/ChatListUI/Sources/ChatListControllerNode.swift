@@ -1343,6 +1343,8 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     var tempAllowAvatarExpansion: Bool = false
     private var tempDisableStoriesAnimations: Bool = false
     private var tempNavigationScrollingTransition: ContainedViewLayoutTransition?
+    public var ayuScrollDeltaUpdated: ((CGFloat, Bool) -> Void)?
+    private var ayuLastScrollOffsetY: CGFloat?
     
     private var allowOverscrollStoryExpansion: Bool = false
     private var currentOverscrollStoryExpansionTimestamp: Double?
@@ -2595,6 +2597,26 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
             return
         }
         self.updateNavigationScrolling(navigationHeight: containerLayout.navigationBarHeight, transition: self.tempNavigationScrollingTransition ?? .immediate)
+        if AyuAndroidUI.isEnabled && isPrimary {
+            switch offset {
+            case let .known(value):
+                let isAtTop = value <= 4.0
+                if let previous = self.ayuLastScrollOffsetY {
+                    let delta = value - previous
+                    if abs(delta) > 1.0 || isAtTop {
+                        self.ayuScrollDeltaUpdated?(delta, isAtTop)
+                    }
+                } else if isAtTop {
+                    self.ayuScrollDeltaUpdated?(0.0, true)
+                }
+                self.ayuLastScrollOffsetY = value
+            case .none:
+                self.ayuLastScrollOffsetY = 0.0
+                self.ayuScrollDeltaUpdated?(0.0, true)
+            case .unknown:
+                break
+            }
+        }
         
         if listView.isDragging {
             var overscrollSelectedId: EnginePeer.Id?

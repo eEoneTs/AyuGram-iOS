@@ -11,6 +11,7 @@ import SwiftSignalKit
 import UniversalMediaPlayer
 import TelegramUIPreferences
 import AyuSpotify
+import SGSimpleSettings
 
 public var ayuSpotifyHeaderOpenPlayer: ((AccountContext, ViewController) -> Void)?
 
@@ -107,6 +108,11 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
     public final class View: UIView {
         private var panel: MediaNavigationAccessoryPanel?
         private var component: AyuSpotifyHeaderPanelComponent?
+        private var isExpanded = false
+        private var inlineExpandedView: AyuInlineMusicExpandedView?
+        private var latestSpotifyState: AyuSpotifyPlayerState?
+        private var loadedArtworkURI: String?
+        private var cachedArtworkImage: UIImage?
 
         public override init(frame: CGRect) {
             super.init(frame: frame)
@@ -114,6 +120,183 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
 
         required public init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+
+        deinit {
+            self.inlineExpandedView?.removeFromSuperview()
+            self.inlineExpandedView = nil
+        }
+
+        public override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if self.window == nil && self.isExpanded {
+                self.collapseInlineExpanded(animated: false, completion: nil)
+            }
+        }
+
+        public override func layoutSubviews() {
+            super.layoutSubviews()
+            if self.isExpanded, let window = self.window, let expandedView = self.inlineExpandedView {
+                expandedView.frame = window.bounds
+                expandedView.updateAnchorFrame(self.convert(self.bounds, to: window))
+            }
+        }
+
+        private func handleSpotifyStateUpdate(_ state: AyuSpotifyPlayerState?) {
+            self.latestSpotifyState = state
+            if self.isExpanded {
+                if state == nil {
+                    self.collapseInlineExpanded(animated: true, completion: nil)
+                } else {
+                    self.syncInlineExpandedView(animated: true)
+                }
+            }
+        }
+
+        private func toggleInlineExpanded() {
+            guard AyuGramSettings.shared.extra.musicIsland else {
+                return
+            }
+            if self.isExpanded {
+                self.collapseInlineExpanded(animated: true, completion: nil)
+                return
+            }
+            guard let window = self.window, let component = self.component else {
+                return
+            }
+            self.isExpanded = true
+            let anchorFrame = self.convert(self.bounds, to: window)
+            let expandedView = AyuInlineMusicExpandedView(frame: window.bounds)
+            expandedView.onTogglePlayPause = { [weak self] in
+                self?.panel?.togglePlayPause?()
+            }
+            expandedView.onPrevious = { [weak self] in
+                self?.panel?.playPrevious?()
+            }
+            expandedView.onNext = { [weak self] in
+                self?.panel?.playNext?()
+            }
+            expandedView.onSeek = { seconds in
+                AyuSpotify.shared.seek(positionMs: Int(max(0.0, seconds) * 1000.0))
+            }
+            expandedView.onClosePlayer = { [weak self] in
+                self?.collapseInlineExpanded(animated: true, completion: { [weak self] in
+                    self?.panel?.close?()
+                })
+            }
+            expandedView.onOpenPlayer = { [weak self] in
+                self?.collapseInlineExpanded(animated: true, completion: { [weak self] in
+                    self?.panel?.tapAction?()
+                })
+            }
+            expandedView.onRequestCollapse = { [weak self] in
+                self?.collapseInlineExpanded(animated: true, completion: nil)
+            }
+
+            let inlineState = self.makeInlineState(component: component)
+            expandedView.applyState(inlineState, animated: false)
+            self.inlineExpandedView = expandedView
+            self.syncInlineArtwork(component: component, animated: false)
+
+            window.addSubview(expandedView)
+            if UIAccessibility.isReduceMotionEnabled {
+                self.panel?.view.alpha = 0.0
+            } else {
+                UIView.animate(withDuration: 0.12, animations: {
+                    self.panel?.view.alpha = 0.0
+                })
+            }
+            expandedView.animateExpand(from: anchorFrame)
+        }
+
+        private func collapseInlineExpanded(animated: Bool, completion: (() -> Void)?) {
+            guard self.isExpanded || self.inlineExpandedView != nil else {
+                completion?()
+                return
+            }
+            self.isExpanded = false
+            guard let expandedView = self.inlineExpandedView else {
+                self.panel?.view.alpha = 1.0
+                completion?()
+                return
+            }
+            self.inlineExpandedView = nil
+            if !animated {
+                expandedView.removeFromSuperview()
+                self.panel?.view.alpha = 1.0
+                completion?()
+                return
+            }
+            let anchorFrame = self.window.map { self.convert(self.bounds, to: $0) } ?? CGRect(x: 0.0, y: 0.0, width: self.bounds.width, height: self.bounds.height)
+            UIView.animate(withDuration: 0.16, delay: 0.18, options: [.curveEaseOut], animations: {
+                self.panel?.view.alpha = 1.0
+            }, completion: nil)
+            expandedView.animateCollapse(to: anchorFrame, completion: { [weak self, weak expandedView] in
+                expandedView?.removeFromSuperview()
+                self?.panel?.view.alpha = 1.0
+                completion?()
+            })
+        }
+
+        private func makeInlineState(component: AyuSpotifyHeaderPanelComponent) -> AyuInlineMusicState {
+            let state = self.latestSpotifyState ?? AyuSpotify.shared.state
+            let theme = component.theme
+            let title = state?.track.name ?? component.data.title
+            let subtitle = state?.track.artist ?? component.data.artist
+            let duration = Double(max(0, state?.track.durationMs ?? 0)) / 1000.0
+            let timestamp = Double(max(0, state?.positionMs ?? 0)) / 1000.0
+            let speed = (state?.playbackSpeed ?? 1.0) > 0.0 ? (state?.playbackSpeed ?? 1.0) : 1.0
+            return AyuInlineMusicState(
+                trackId: state?.track.uri ?? component.data.uri,
+                title: title,
+                subtitle: subtitle,
+                isPlaying: !(state?.isPaused ?? component.data.isPaused),
+                duration: duration,
+                timestamp: timestamp,
+                generationTimestamp: state?.receivedAt ?? 0.0,
+                baseRate: speed,
+                canSeek: (state?.canSeek ?? true) && duration > 0.0,
+                hasPrevious: state?.canSkipPrevious ?? true,
+                hasNext: state?.canSkipNext ?? true,
+                isDark: theme.overallDarkAppearance,
+                primaryTextColor: theme.rootController.navigationBar.primaryTextColor,
+                secondaryTextColor: theme.rootController.navigationBar.secondaryTextColor,
+                controlColor: theme.chat.inputPanel.panelControlColor,
+                glassTintColor: theme.rootController.navigationBar.opaqueBackgroundColor
+            )
+        }
+
+        private func syncInlineExpandedView(animated: Bool) {
+            guard self.isExpanded, let expandedView = self.inlineExpandedView, let component = self.component else {
+                return
+            }
+            expandedView.applyState(self.makeInlineState(component: component), animated: animated)
+            self.syncInlineArtwork(component: component, animated: animated)
+        }
+
+        private func syncInlineArtwork(component: AyuSpotifyHeaderPanelComponent, animated: Bool) {
+            guard let expandedView = self.inlineExpandedView else {
+                return
+            }
+            let uri = self.latestSpotifyState?.track.uri ?? component.data.uri
+            if self.loadedArtworkURI == uri, let cached = self.cachedArtworkImage {
+                expandedView.applyArtwork(cached, animated: false)
+                return
+            }
+            let fallback = ayuInlineMakeFallbackArtwork(title: component.data.title, isVoiceOrVideo: false, isDark: component.theme.overallDarkAppearance)
+            expandedView.applyArtwork(fallback, animated: animated)
+            if self.loadedArtworkURI == uri {
+                return
+            }
+            self.loadedArtworkURI = uri
+            self.cachedArtworkImage = nil
+            AyuSpotify.shared.fetchArtwork(side: 120.0, completion: { [weak self] image in
+                guard let self, self.loadedArtworkURI == uri, let image else {
+                    return
+                }
+                self.cachedArtworkImage = image
+                self.inlineExpandedView?.applyArtwork(image, animated: true)
+            })
         }
 
         func update(component: AyuSpotifyHeaderPanelComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
@@ -129,14 +312,15 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
                 self.addSubview(panel.view)
 
                 panel.containerNode.headerNode.playbackStatus = AyuSpotify.shared.stateSignal
-                |> map { state -> MediaPlayerStatus in
+                |> deliverOnMainQueue
+                |> map { [weak self] state -> MediaPlayerStatus in
+                    self?.handleSpotifyStateUpdate(state)
                     guard let state else {
                         return MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: 1.0, seekId: 0, status: .paused, soundEnabled: true)
                     }
                     let speed = state.playbackSpeed > 0.0 ? state.playbackSpeed : 1.0
                     return MediaPlayerStatus(generationTimestamp: state.receivedAt, duration: Double(max(0, state.track.durationMs)) / 1000.0, dimensions: CGSize(), timestamp: Double(max(0, state.positionMs)) / 1000.0, baseRate: speed, seekId: 0, status: state.isPaused ? .paused : .playing, soundEnabled: true)
                 }
-                |> deliverOnMainQueue
                 panel.containerNode.headerNode.displayScrubber = true
                 panel.getController = { [weak self] in
                     return self?.component?.controller()
@@ -165,15 +349,7 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
                     GlobalControlPanelsContext.ayuDismissSpotifyPanel(uri: component.data.uri)
                 }
                 panel.longPressAction = { [weak self] in
-                    guard let self, let component = self.component, let controller = component.controller() else {
-                        return
-                    }
-                    AyuMusicIslandPresenter.shared.presentSpotify(
-                        hostController: controller,
-                        openPlayer: { [weak self] in
-                            self?.panel?.tapAction?()
-                        }
-                    )
+                    self?.toggleInlineExpanded()
                 }
                 panel.tapAction = { [weak self] in
                     guard let self, let component = self.component, let controller = component.controller() else {
@@ -192,6 +368,14 @@ public final class AyuSpotifyHeaderPanelComponent: Component {
 
             if themeUpdated {
                 panel.containerNode.updatePresentationData(AyuSpotifyHeaderPanelComponent.presentationData(theme: component.theme, strings: component.strings))
+            }
+
+            if self.isExpanded {
+                self.syncInlineExpandedView(animated: true)
+                if let window = self.window, let expandedView = self.inlineExpandedView {
+                    expandedView.frame = window.bounds
+                    expandedView.updateAnchorFrame(self.convert(panelFrame, to: window))
+                }
             }
 
             return size

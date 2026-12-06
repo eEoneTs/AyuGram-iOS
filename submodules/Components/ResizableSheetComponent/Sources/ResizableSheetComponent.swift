@@ -8,7 +8,7 @@ import DynamicCornerRadiusView
 import TelegramPresentationData
 import EdgeEffect
 
-private let sheetTopCornerRadius: CGFloat = AyuLegacyUI.isEnabled ? 12.0 : 40.0
+private let sheetTopCornerRadius: CGFloat = AyuAndroidUI.isEnabled ? 16.0 : (AyuLegacyUI.isEnabled ? 12.0 : 40.0)
 
 public final class ResizableSheetComponentEnvironment: Equatable {
     public struct BoundsUpdate {
@@ -398,6 +398,10 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
             self.backgroundLayer.cornerRadius = sheetTopCornerRadius
 
             self.backgroundHandleView = UIImageView()
+            if AyuAndroidUI.isEnabled {
+                self.backgroundHandleView.backgroundColor = UIColor(white: 0.5, alpha: 0.4)
+                self.backgroundHandleView.layer.cornerRadius = 2.0
+            }
 
             self.navigationBarContainer = SparseContainerView()
             self.bottomContainer = SparseContainerView()
@@ -431,6 +435,9 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
             self.addSubview(self.dimView)
             self.addSubview(self.containerView)
             self.containerView.layer.addSublayer(self.backgroundLayer)
+            if AyuAndroidUI.isEnabled {
+                self.containerView.addSubview(self.backgroundHandleView)
+            }
 
             self.scrollView.delaysContentTouches = true
             self.scrollView.canCancelContentTouches = true
@@ -815,6 +822,14 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
             var topOffset = -self.scrollView.bounds.minY + itemLayout.topInset
             topOffset = component.isEmbedded || scrollsCenteredContent ? 0.0 : max(0.0, topOffset)
             transition.setTransform(layer: self.backgroundLayer, transform: CATransform3DMakeTranslation(0.0, topOffset + itemLayout.containerInset, 0.0))
+            if AyuAndroidUI.isEnabled {
+                let handleWidth: CGFloat = 32.0
+                let handleHeight: CGFloat = 4.0
+                let handleX = floor((self.containerView.bounds.width - handleWidth) * 0.5)
+                let handleY = topOffset + itemLayout.containerInset + 8.0
+                transition.setFrame(view: self.backgroundHandleView, frame: CGRect(x: handleX, y: handleY, width: handleWidth, height: handleHeight))
+                self.containerView.bringSubviewToFront(self.backgroundHandleView)
+            }
 
             transition.setPosition(view: self.navigationBarContainer, position: CGPoint(x: 0.0, y: topOffset + itemLayout.containerInset))
             if let islandLayout = self.headerIslandLayout {

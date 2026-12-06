@@ -1328,7 +1328,7 @@ enum AyuGiftOrbitHeat {
     }
 
     static var stopsCruise: Bool {
-        return !AyuGramThermalBudget.allowsDecorativeMotion
+        return AyuGramThermalBudget.tier == .critical
     }
 
     static var stopsAll: Bool {

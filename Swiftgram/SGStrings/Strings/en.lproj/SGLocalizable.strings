@@ -625,6 +625,9 @@
 "Ayu.AISuggest3" = "Translate a text";
 "Ayu.DisableLiquidGlass" = "Disable Liquid Glass";
 "Ayu.DisableLiquidGlassInfo" = "Brings back the classic Telegram interface from iOS 18: full-width bars, the classic tab bar, input panel, menus and settings lists. Applies after restart.";
+"Ayu.AndroidInterface" = "Android interface";
+"Ayu.AndroidInterfaceInfo" = "Material-style look on top of the classic interface: flat bars, ripple on taps. Work in progress. Applies after restart.";
+"Ayu.AndroidInterfaceNeedsLegacy" = "Turn off Liquid Glass first.";
 "Ayu.RestartToApply" = "Restart AyuGram to switch the interface.";
 "Ayu.RestartPending" = "Will apply after restart";
 "Ayu.Later" = "Later";
@@ -1267,3 +1270,11 @@
 "Ayu.MusicCard.Episode" = "Episode";
 "Ayu.MusicCard.Artist" = "Artist";
 "Ayu.MusicCard.OpenIn" = "Open in %@";
+"Ayu.Drawer.NewGroup" = "New Group";
+"Ayu.Drawer.Contacts" = "Contacts";
+"Ayu.Drawer.Calls" = "Calls";
+"Ayu.Drawer.SavedMessages" = "Saved Messages";
+"Ayu.Drawer.Settings" = "Settings";
+"Ayu.Drawer.AyuGram" = "AyuGram";
+"Ayu.Drawer.NightMode" = "Night Mode";
+"Ayu.Drawer.AddAccount" = "Add Account";

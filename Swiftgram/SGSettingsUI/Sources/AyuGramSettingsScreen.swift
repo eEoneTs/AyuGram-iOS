@@ -71,7 +71,7 @@ private enum AyuScreenToggle: Equatable {
     case ignoreProtection, screenshots, ignoreIOSRestrictions
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning, aiChatCommand, aiSignature
+    case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature
     case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
 }
 
@@ -308,6 +308,15 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     if hasAppearance {
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
+        let androidAvailable = extra.disableLiquidGlass
+        let androidValue = androidAvailable && extra.androidInterface
+        let androidSubtitle: String
+        if androidAvailable {
+            androidSubtitle = s("Ayu.AndroidInterfaceInfo") + (androidValue != AyuAndroidUI.isEnabled ? "\n" + s("Ayu.RestartPending") : "")
+        } else {
+            androidSubtitle = s("Ayu.AndroidInterfaceNeedsLegacy")
+        }
+        entries.append(.toggle(id: 631, section: .client, key: .androidInterface, symbol: "square.grid.2x2.fill", tint: .green, title: s("Ayu.AndroidInterface"), subtitle: androidSubtitle, value: androidValue, enabled: androidAvailable))
     }
     entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     entries.append(.toggle(id: 636, section: .client, key: .profileV2, symbol: "person.crop.rectangle.fill", tint: .blue, title: s("Ayu.ProfileV2"), subtitle: s("Ayu.ProfileV2Info"), value: extra.profileV2, enabled: true))
@@ -441,10 +450,32 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
             ]))
         }
     case .disableLiquidGlass:
-        settings.updateExtra { $0.disableLiquidGlass = value }
+        settings.updateExtra {
+            $0.disableLiquidGlass = value
+            if !value {
+                $0.androidInterface = false
+            }
+        }
         let data = context.sharedContext.currentPresentationData.with { $0 }
         let lang = data.strings.baseLanguageCode
-        if value != AyuLegacyUI.isEnabled {
+        if value != AyuLegacyUI.isEnabled || AyuAndroidUI.isEnabled {
+            present(textAlertController(context: context, title: i18n("Common.RestartRequired", lang), text: i18n("Ayu.RestartToApply", lang), actions: [
+                TextAlertAction(type: .genericAction, title: i18n("Ayu.Later", lang), action: {}),
+                TextAlertAction(type: .defaultAction, title: i18n("Common.RestartNow", lang), action: {
+                    exit(0)
+                })
+            ]))
+        }
+    case .androidInterface:
+        let data = context.sharedContext.currentPresentationData.with { $0 }
+        let lang = data.strings.baseLanguageCode
+        if value && !settings.extra.disableLiquidGlass {
+            ayuHiddenSettingsToast(context: context, text: i18n("Ayu.AndroidInterfaceNeedsLegacy", lang), present: present)
+            return
+        }
+        settings.updateExtra { $0.androidInterface = value }
+        let nextEnabled = settings.extra.disableLiquidGlass && value
+        if nextEnabled != AyuAndroidUI.isEnabled {
             present(textAlertController(context: context, title: i18n("Common.RestartRequired", lang), text: i18n("Ayu.RestartToApply", lang), actions: [
                 TextAlertAction(type: .genericAction, title: i18n("Ayu.Later", lang), action: {}),
                 TextAlertAction(type: .defaultAction, title: i18n("Common.RestartNow", lang), action: {
@@ -876,7 +907,8 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("musiclinkcards", .musicLinkCards, "Ayu.MusicLinkCards", false),
     ("musicisland", .musicIsland, "Ayu.MusicIsland", false),
     ("applemusic", .appleMusic, "Ayu.AppleMusic", false),
-    ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
+    ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true),
+    ("androidui", .androidInterface, "Ayu.AndroidInterface", true)
 ]
 
 private func ayuDeepTitle(_ key: String, locale: String) -> String {

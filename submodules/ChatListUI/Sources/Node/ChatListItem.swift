@@ -2313,8 +2313,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     isForumAvatar = true
                 }
             }
-            // MARK: Swiftgram
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) / sgAvatarScaleDivisor
+            if AyuAndroidUI.isEnabled && sgAvatarScaleDivisor == 1.0 && !item.isSideListCompactPeerRow && !item.useCommunityViewLayout {
+                avatarDiameter = 54.0
+            }
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
@@ -2446,6 +2448,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         return UIEdgeInsets(top: firstWithHeader ? 29.0 : 0.0, left: 0.0, bottom: 0.0, right: 0.0)
     }
     
+    override public var ayuRippleColor: UIColor {
+        return self.item?.presentationData.theme.list.itemPrimaryTextColor ?? UIColor.label
+    }
+
     override public func setHighlighted(_ highlighted: Bool, at point: CGPoint, animated: Bool) {
         super.setHighlighted(highlighted, at: point, animated: animated)
         
@@ -2901,6 +2907,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // MARK: Swiftgram
             // if changed, adjust setupItem accordingly
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) / sgAvatarScaleDivisor
+            if AyuAndroidUI.isEnabled && sgAvatarScaleDivisor == 1.0 && !item.isSideListCompactPeerRow && !item.useCommunityViewLayout {
+                avatarDiameter = 54.0
+            }
             let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
             let avatarLeftInset: CGFloat
             
@@ -4537,8 +4546,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight += titleSpacing
                 itemHeight += authorSpacing
             }
-            // MARK: Swiftgram
             itemHeight = itemHeight / (sgCompactChatList ? 1.5 : 1.0)
+            if AyuAndroidUI.isEnabled && !sgCompactChatList && !item.isSideListCompactPeerRow && !(item.interaction.isSideListMode && item.interaction.isInlineMode) {
+                itemHeight = 72.0
+            }
             // A side-list row centers its title and preview between the paddings.
             let sideListContentOffset: CGFloat = (item.isSideListCompactPeerRow || (item.interaction.isSideListMode && item.interaction.isInlineMode)) ? 4.0 : 0.0
             let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0) + sideListContentOffset), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
@@ -6031,7 +6042,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         leftSeparatorInset = params.leftInset
                         rightSeparatorInset = fullWidthRightSeparatorInset
                     } else {
-                        leftSeparatorInset = editingOffset + leftInset + rawContentRect.origin.x
+                        leftSeparatorInset = AyuAndroidUI.isEnabled ? (params.leftInset + editingOffset + 72.0) : (editingOffset + leftInset + rawContentRect.origin.x)
                         rightSeparatorInset = contentRightSeparatorInset
                     }
                     

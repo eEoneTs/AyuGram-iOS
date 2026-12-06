@@ -367,6 +367,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         AyuLegacyUILaunch.prime(countsAsUserLaunch: application.applicationState != .background)
+        AyuAndroidUILaunch.prime(countsAsUserLaunch: application.applicationState != .background)
         AyuGramFrameRateCap.install()
         precondition(!testIsLaunched)
         testIsLaunched = true
@@ -2411,6 +2412,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             self.ayuLegacyLaunchMarked = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
                 AyuLegacyUILaunch.markLaunchSucceeded()
+                AyuAndroidUILaunch.markLaunchSucceeded()
             }
         }
         

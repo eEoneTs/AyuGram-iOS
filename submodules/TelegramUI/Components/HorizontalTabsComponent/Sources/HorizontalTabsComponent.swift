@@ -1384,8 +1384,15 @@ private final class ItemComponent: Component {
                     self.titleContent = titleContent
                 }
                 
-                let font = AyuLegacyUI.isEnabled ? Font.medium(14.0) : Font.medium(15.0)
-                let titleColor: UIColor = AyuLegacyUI.isEnabled ? (component.isSelected ? component.theme.list.itemAccentColor : component.theme.list.itemSecondaryTextColor) : component.theme.chat.inputPanel.panelControlColor
+                let font = (AyuLegacyUI.isEnabled && !AyuAndroidUI.isEnabled) ? Font.medium(14.0) : Font.medium(15.0)
+                let titleColor: UIColor
+                if AyuAndroidUI.isEnabled {
+                    titleColor = component.isSelected ? component.theme.list.itemAccentColor : component.theme.list.itemPrimaryTextColor.withAlphaComponent(0.6)
+                } else if AyuLegacyUI.isEnabled {
+                    titleColor = component.isSelected ? component.theme.list.itemAccentColor : component.theme.list.itemSecondaryTextColor
+                } else {
+                    titleColor = component.theme.chat.inputPanel.panelControlColor
+                }
                 
                 let rawAttributedString = ChatTextInputStateText(text: title.text, attributes: title.entities.compactMap { entity -> ChatTextInputStateTextAttribute? in
                     if case let .CustomEmoji(_, fileId) = entity.type {

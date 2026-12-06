@@ -245,7 +245,16 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     override public func didLoad() {
         super.didLoad()
         
-        (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        if AyuAndroidUI.isEnabled, let switchNode = self.switchNode as? SwitchNode {
+            switchNode.valueUpdated = { [weak self] value in
+                guard let strongSelf = self, let item = strongSelf.item else {
+                    return
+                }
+                item.updated(value)
+            }
+        } else {
+            (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        }
         // The row's element (`activateArea`) carries the title, the on/off value and the toggle; the switch itself
         // would be a second, unlabelled element.
         self.switchNode.view.accessibilityElementsHidden = true
@@ -314,17 +323,24 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                 updateIcon = true
             }
             
-            switch item.style {
-            case .plain:
+            if AyuAndroidUI.isEnabled {
                 itemBackgroundColor = item.presentationData.theme.list.plainBackgroundColor
                 itemSeparatorColor = item.presentationData.theme.list.itemPlainSeparatorColor
-                contentSize = CGSize(width: params.width, height: 44.0)
+                contentSize = CGSize(width: params.width, height: item.text != nil ? 72.0 : 56.0)
                 insets = itemListNeighborsPlainInsets(neighbors)
-            case .blocks:
-                itemBackgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
-                itemSeparatorColor = item.presentationData.theme.list.itemBlocksSeparatorColor
-                contentSize = CGSize(width: params.width, height: 44.0)
-                insets = itemListNeighborsGroupedInsets(neighbors, params)
+            } else {
+                switch item.style {
+                case .plain:
+                    itemBackgroundColor = item.presentationData.theme.list.plainBackgroundColor
+                    itemSeparatorColor = item.presentationData.theme.list.itemPlainSeparatorColor
+                    contentSize = CGSize(width: params.width, height: 44.0)
+                    insets = itemListNeighborsPlainInsets(neighbors)
+                case .blocks:
+                    itemBackgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
+                    itemSeparatorColor = item.presentationData.theme.list.itemBlocksSeparatorColor
+                    contentSize = CGSize(width: params.width, height: 44.0)
+                    insets = itemListNeighborsGroupedInsets(neighbors, params)
+                }
             }
             
             
@@ -340,9 +356,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                 topInset += 4.0
             }
             
-            var leftInset = 16.0 + params.leftInset
+            var leftInset = (AyuAndroidUI.isEnabled ? 20.0 : 16.0) + params.leftInset
             if let _ = item.icon {
-                leftInset += 43.0
+                leftInset += AyuAndroidUI.isEnabled ? 52.0 : 43.0
             }
             
             if item.disableLeadingInset {

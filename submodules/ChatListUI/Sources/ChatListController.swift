@@ -232,6 +232,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     
     private(set) var presentationData: PresentationData
     private var ayuAssistantButton: UIButton?
+    private var ayuAndroidFabButton: UIButton?
+    private var ayuAndroidFabHiddenByScroll: Bool = false
     private let presentationDataValue = Promise<PresentationData>()
     private var presentationDataDisposable: Disposable?
     
@@ -437,20 +439,34 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                         self.tabBarItem.animationOffset = CGPoint(x: 0.0, y: UIScreenPixel)
                     }
                     
-                    self.primaryContext?.leftButton = NavigationBarComponent.Button(id: "edit",
-                        content: .text(title: self.presentationData.strings.Common_Edit, isBold: false),
-                        action: { [weak self] _ in
-                            self?.editPressed()
-                        }
-                    )
-                    
-                    self.primaryContext?.rightButton = NavigationBarComponent.Button(id: "compose",
-                        content: .icon(imageName: "Chat List/ComposeIcon"),
-                        tint: .accent,
-                        action: { [weak self] _ in
-                            self?.composePressed()
-                        }
-                    )
+                    if AyuAndroidUI.isEnabled {
+                        self.primaryContext?.leftButton = NavigationBarComponent.Button(id: "ayuDrawer",
+                            content: .image(ayuAndroidHamburgerIcon()),
+                            action: { _ in
+                                NotificationCenter.default.post(name: Notification.Name("AyuAndroidUI.openDrawer"), object: nil)
+                            }
+                        )
+                        self.primaryContext?.rightButton = NavigationBarComponent.Button(id: "ayuMore",
+                            content: .image(ayuAndroidMoreVerticalIcon()),
+                            action: { [weak self] sourceView in
+                                self?.openAyuAndroidMoreMenu(sourceView: sourceView)
+                            }
+                        )
+                    } else {
+                        self.primaryContext?.leftButton = NavigationBarComponent.Button(id: "edit",
+                            content: .text(title: self.presentationData.strings.Common_Edit, isBold: false),
+                            action: { [weak self] _ in
+                                self?.editPressed()
+                            }
+                        )
+                        self.primaryContext?.rightButton = NavigationBarComponent.Button(id: "compose",
+                            content: .icon(imageName: "Chat List/ComposeIcon"),
+                            tint: .accent,
+                            action: { [weak self] _ in
+                                self?.composePressed()
+                            }
+                        )
+                    }
                     
                     //let backBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.DialogList_Title, style: .plain, target: nil, action: nil)
                     //backBarButtonItem.accessibilityLabel = self.presentationData.strings.Common_Back
@@ -3116,6 +3132,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         self.validLayout = layout
         
         self.updateLayout(layout: layout, transition: transition)
+        self.ayuUpdateAndroidFab(layout: layout, transition: transition)
         self.ayuUpdateAssistantButton(layout: layout, transition: transition)
         
         if layout.inVoiceOver != wasInVoiceOver {
@@ -3528,12 +3545,114 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         button.backgroundColor = self.presentationData.theme.list.itemCheckColors.fillColor
         button.tintColor = self.presentationData.theme.list.itemCheckColors.foregroundColor
         self.view.bringSubviewToFront(button)
-        let frame = CGRect(x: layout.size.width - layout.safeInsets.right - 16.0 - 48.0, y: layout.size.height - layout.intrinsicInsets.bottom - 14.0 - 48.0, width: 48.0, height: 48.0)
+        let frame: CGRect
+        if AyuAndroidUI.isEnabled {
+            let bottomInset = max(layout.safeInsets.bottom, layout.intrinsicInsets.bottom)
+            frame = CGRect(x: layout.size.width - layout.safeInsets.right - 16.0 - 52.0, y: layout.size.height - bottomInset - 16.0 - 56.0 - 16.0 - 48.0, width: 48.0, height: 48.0)
+        } else {
+            frame = CGRect(x: layout.size.width - layout.safeInsets.right - 16.0 - 48.0, y: layout.size.height - layout.intrinsicInsets.bottom - 14.0 - 48.0, width: 48.0, height: 48.0)
+        }
         transition.updateFrame(view: button, frame: frame)
     }
 
     @objc private func ayuAssistantPressed() {
         ayuGramOpenAssistant?(self.context)
+    }
+
+    private func ayuUpdateAndroidFab(layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        guard AyuAndroidUI.isEnabled else {
+            return
+        }
+        var visible = false
+        if case let .chatList(groupId) = self.location, groupId == .root, self.previewing == false {
+            let isEditing = self.chatListDisplayNode.effectiveContainerNode.currentItemNode.currentState.editing
+            visible = (layout.inputHeight ?? 0.0) <= 0.0 && !isEditing
+        }
+        guard visible else {
+            self.ayuAndroidFabButton?.isHidden = true
+            return
+        }
+        let button: UIButton
+        if let current = self.ayuAndroidFabButton {
+            button = current
+        } else {
+            button = UIButton(type: .custom)
+            button.setImage(UIImage(systemName: "pencil", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .semibold)), for: .normal)
+            button.layer.cornerRadius = 28.0
+            button.layer.shadowColor = UIColor.black.cgColor
+            button.layer.shadowOpacity = 0.24
+            button.layer.shadowRadius = 10.0
+            button.layer.shadowOffset = CGSize(width: 0.0, height: 4.0)
+            button.addTarget(self, action: #selector(self.ayuAndroidFabPressed), for: .touchUpInside)
+            button.addTarget(self, action: #selector(self.ayuAndroidFabTouchDown(_:forEvent:)), for: .touchDown)
+            self.ayuAndroidFabButton = button
+            self.view.addSubview(button)
+            self.chatListDisplayNode.ayuScrollDeltaUpdated = { [weak self] deltaY, isAtTop in
+                self?.ayuUpdateAndroidFabScroll(deltaY: deltaY, isAtTop: isAtTop)
+            }
+        }
+        button.isHidden = false
+        button.backgroundColor = self.presentationData.theme.list.itemCheckColors.fillColor
+        button.tintColor = self.presentationData.theme.list.itemCheckColors.foregroundColor
+        self.view.bringSubviewToFront(button)
+        let bottomInset = max(layout.safeInsets.bottom, layout.intrinsicInsets.bottom)
+        let frame = CGRect(x: layout.size.width - layout.safeInsets.right - 16.0 - 56.0, y: layout.size.height - bottomInset - 16.0 - 56.0, width: 56.0, height: 56.0)
+        let savedTransform = button.transform
+        button.transform = .identity
+        transition.updateFrame(view: button, frame: frame)
+        button.transform = savedTransform
+    }
+
+    private func ayuUpdateAndroidFabScroll(deltaY: CGFloat, isAtTop: Bool) {
+        guard let button = self.ayuAndroidFabButton, !button.isHidden else {
+            return
+        }
+        let shouldHide: Bool
+        if isAtTop || deltaY < -6.0 {
+            shouldHide = false
+        } else if deltaY > 6.0 {
+            shouldHide = true
+        } else {
+            return
+        }
+        guard shouldHide != self.ayuAndroidFabHiddenByScroll else {
+            return
+        }
+        self.ayuAndroidFabHiddenByScroll = shouldHide
+        UIView.animate(withDuration: 0.34, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.4, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            button.transform = shouldHide ? CGAffineTransform(translationX: 0.0, y: 120.0) : .identity
+            button.alpha = shouldHide ? 0.0 : 1.0
+        })
+    }
+
+    @objc private func ayuAndroidFabTouchDown(_ sender: UIButton, forEvent event: UIEvent) {
+        if let point = event.allTouches?.first?.location(in: sender) {
+            AyuRippleLayer.trigger(in: sender.layer, at: point, color: self.presentationData.theme.list.itemCheckColors.foregroundColor)
+        }
+    }
+
+    @objc private func ayuAndroidFabPressed() {
+        self.composePressed()
+    }
+
+    func openAyuAndroidMoreMenu(sourceView: UIView) {
+        let presentationData = self.presentationData
+        let items: [ContextMenuItem] = [
+            .action(ContextMenuActionItem(text: presentationData.strings.Common_Edit, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                self?.editPressed()
+            })),
+            .action(ContextMenuActionItem(text: presentationData.strings.Compose_NewMessage, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat List/ComposeIcon"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                self?.composePressed()
+            }))
+        ]
+        let controller = makeContextController(presentationData: presentationData, source: .reference(ChatListHeaderBarContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), recognizer: nil, gesture: nil)
+        self.presentInGlobalOverlay(controller)
     }
 
     private func updateLayout(layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -7869,6 +7988,13 @@ private final class ChatListLocationContext {
                             self?.parentController?.editPressed()
                         }
                     )
+                } else if AyuAndroidUI.isEnabled {
+                    self.rightButton = NavigationBarComponent.Button(id: "ayuMore",
+                        content: .image(ayuAndroidMoreVerticalIcon()),
+                        action: { [weak self] sourceView in
+                            self?.parentController?.openAyuAndroidMoreMenu(sourceView: sourceView)
+                        }
+                    )
                 } else {
                     self.rightButton = NavigationBarComponent.Button(id: "compose",
                         content: .icon(imageName: "Chat List/ComposeIcon"),
@@ -7892,6 +8018,13 @@ private final class ChatListLocationContext {
                             content: .text(title: presentationData.strings.Common_Done, isBold: true),
                             action: { [weak self] _ in
                                 self?.parentController?.donePressed()
+                            }
+                        )
+                    } else if AyuAndroidUI.isEnabled {
+                        self.leftButton = NavigationBarComponent.Button(id: "ayuDrawer",
+                            content: .image(ayuAndroidHamburgerIcon()),
+                            action: { _ in
+                                NotificationCenter.default.post(name: Notification.Name("AyuAndroidUI.openDrawer"), object: nil)
                             }
                         )
                     } else {
@@ -8414,4 +8547,21 @@ public func chatListSideListTitleView(in view: UIView) -> ChatTitleComponent.Vie
         }
     }
     return nil
+}
+
+private func ayuAndroidHamburgerIcon() -> UIImage {
+    let config = UIImage.SymbolConfiguration(pointSize: 20.0, weight: .medium)
+    return UIImage(systemName: "line.3.horizontal", withConfiguration: config)?.withRenderingMode(.alwaysTemplate) ?? UIImage()
+}
+
+private func ayuAndroidMoreVerticalIcon() -> UIImage {
+    return generateImage(CGSize(width: 24.0, height: 24.0), rotatedContext: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        context.setFillColor(UIColor.white.cgColor)
+        let dotSize: CGFloat = 3.5
+        let x = floor((size.width - dotSize) * 0.5)
+        for y in [4.0, 10.25, 16.5] as [CGFloat] {
+            context.fillEllipse(in: CGRect(x: x, y: y, width: dotSize, height: dotSize))
+        }
+    })?.withRenderingMode(.alwaysTemplate) ?? UIImage()
 }

@@ -20,6 +20,13 @@ func ayuProfileFormattedNumber(_ number: String) -> String {
     return AyuGramProfileEntry.formatNumber(number)
 }
 
+public func ayuProfileFakePhoneNumber(peerId: EnginePeer.Id) -> String? {
+    guard let entry = ayuGramProfileEntry(peerId: peerId, refresh: false), let number = entry.number, !number.isEmpty else {
+        return nil
+    }
+    return AyuGramProfileEntry.formatNumber(number)
+}
+
 private func ayuProfileIdText(_ peer: EnginePeer) -> String {
     let raw = String(peer.id.id._internalGetInt64Value())
     switch peer {

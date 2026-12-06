@@ -1187,6 +1187,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if self.legacyChrome {
             let legacyFieldBackgroundView = UIImageView()
             legacyFieldBackgroundView.isUserInteractionEnabled = false
+            legacyFieldBackgroundView.isHidden = AyuAndroidUI.isEnabled
             self.legacyFieldBackgroundView = legacyFieldBackgroundView
             self.glassBackgroundContainer.contentView.addSubview(legacyFieldBackgroundView)
         }
@@ -3078,7 +3079,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             //   the mic from the field stretched it into a pill at every other step.
             // The agent composer's send capsule is 42x36 (the design's), not fitted to the field.
             self.sendActionButtons.sendButtonWidth = isAgentLayout ? 42.0 : 40.0
-            sendActionButtonsSize = self.sendActionButtons.updateLayout(size: CGSize(width: 40.0, height: isAgentLayout ? 36.0 + 3.0 * 2.0 : (self.legacyChrome ? 40.0 : minimalHeight)), isMediaInputExpanded: isMediaInputExpanded, showTitle: showTitle, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
+            let legacySendSide: CGFloat = AyuAndroidUI.isEnabled ? 44.0 : 40.0
+            sendActionButtonsSize = self.sendActionButtons.updateLayout(size: CGSize(width: legacySendSide, height: isAgentLayout ? 36.0 + 3.0 * 2.0 : (self.legacyChrome ? legacySendSide : minimalHeight)), isMediaInputExpanded: isMediaInputExpanded, showTitle: showTitle, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
             self.mediaActionButtons.hidesMicBackground = isAgentLayout || self.legacyChrome
             mediaActionButtonsSize = self.mediaActionButtons.updateLayout(size: CGSize(width: 40.0, height: 40.0), isMediaInputExpanded: isMediaInputExpanded, showTitle: false, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
         }

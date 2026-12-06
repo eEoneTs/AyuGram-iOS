@@ -640,7 +640,14 @@ open class ListViewItemNode: ASDisplayNode, AccessibilityFocusableNode {
     open func animateRemoved(_ currentTimestamp: Double, duration: Double) {
     }
     
+    open var ayuRippleColor: UIColor {
+        return UIColor.label
+    }
+
     open func setHighlighted(_ highlighted: Bool, at point: CGPoint, animated: Bool) {
+        if AyuAndroidUI.isEnabled && highlighted {
+            AyuRippleLayer.trigger(in: self.layer, at: point, color: self.ayuRippleColor)
+        }
     }
     
     open func selected() {

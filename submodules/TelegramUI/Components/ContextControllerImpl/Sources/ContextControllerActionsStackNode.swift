@@ -250,8 +250,14 @@ public final class ContextControllerActionsListActionItemNode: HighlightTracking
             titleFont = smallTextFont
             titleBoldFont = Font.semibold(floor(presentationData.listsFontSize.baseDisplaySize * 14.0 / 17.0))
         case .regular:
-            titleFont = Font.regular(presentationData.listsFontSize.baseDisplaySize)
-            titleBoldFont = Font.semibold(presentationData.listsFontSize.baseDisplaySize)
+            if AyuAndroidUI.isEnabled {
+                titleFont = Font.regular(16.0)
+                titleBoldFont = Font.medium(16.0)
+                forcedHeight = max(forcedHeight ?? 0.0, 48.0)
+            } else {
+                titleFont = Font.regular(presentationData.listsFontSize.baseDisplaySize)
+                titleBoldFont = Font.semibold(presentationData.listsFontSize.baseDisplaySize)
+            }
         }
         
         let subtitleFont = Font.regular(presentationData.listsFontSize.baseDisplaySize * 14.0 / 17.0)
@@ -1622,7 +1628,7 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
             if let legacyBackgroundNode = self.legacyBackgroundNode {
                 self.addSubnode(legacyBackgroundNode)
                 self.clipsToBounds = true
-                self.cornerRadius = 14.0
+                self.cornerRadius = AyuAndroidUI.isEnabled ? 12.0 : 14.0
             }
             
             self.view.addSubview(self.backgroundContainer)
@@ -1699,10 +1705,12 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
                     legacyBackgroundNode.updateColor(color: presentationData.theme.contextMenu.backgroundColor, enableBlur: false, forceKeepBlur: false, transition: transition)
                     self.legacyShadowNode?.isHidden = true
                 case .inline:
-                    legacyBackgroundNode.updateColor(color: presentationData.theme.contextMenu.backgroundColor, enableBlur: true, forceKeepBlur: true, transition: transition)
+                    let useBlur = !AyuAndroidUI.isEnabled
+                    legacyBackgroundNode.updateColor(color: presentationData.theme.contextMenu.backgroundColor, enableBlur: useBlur, forceKeepBlur: useBlur, transition: transition)
                     self.legacyShadowNode?.isHidden = false
                 case .additional:
-                    legacyBackgroundNode.updateColor(color: presentationData.theme.contextMenu.backgroundColor.withMultipliedAlpha(0.5), enableBlur: true, forceKeepBlur: true, transition: transition)
+                    let useBlur = !AyuAndroidUI.isEnabled
+                    legacyBackgroundNode.updateColor(color: AyuAndroidUI.isEnabled ? presentationData.theme.contextMenu.backgroundColor : presentationData.theme.contextMenu.backgroundColor.withMultipliedAlpha(0.5), enableBlur: useBlur, forceKeepBlur: useBlur, transition: transition)
                     self.legacyShadowNode?.isHidden = false
                 }
                 transition.updateFrame(node: legacyBackgroundNode, frame: CGRect(origin: CGPoint(), size: size))

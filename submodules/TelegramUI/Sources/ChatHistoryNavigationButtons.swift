@@ -242,7 +242,15 @@ final class ChatHistoryNavigationButtons: ASDisplayNode {
     }
     
     func updateLayout(transition: ContainedViewLayoutTransition) -> CGSize {
-        let buttonSize = AyuLegacyUI.isEnabled ? CGSize(width: 38.0, height: 38.0) : CGSize(width: 40.0, height: 40.0)
+        let buttonSize = AyuAndroidUI.isEnabled ? CGSize(width: 44.0, height: 44.0) : (AyuLegacyUI.isEnabled ? CGSize(width: 38.0, height: 38.0) : CGSize(width: 40.0, height: 40.0))
+        if AyuAndroidUI.isEnabled {
+            for btn in [self.downButton, self.upButton, self.mentionsButton] {
+                btn.layer.shadowColor = UIColor.black.cgColor
+                btn.layer.shadowOpacity = 0.22
+                btn.layer.shadowRadius = 6.0
+                btn.layer.shadowOffset = CGSize(width: 0.0, height: 2.0)
+            }
+        }
         let completeSize = CGSize(width: buttonSize.width, height: buttonSize.height * 2.0 + (AyuLegacyUI.isEnabled ? 12.0 : 8.0))
         var upOffset: CGFloat = 0.0
         var mentionsOffset: CGFloat = 0.0

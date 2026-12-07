@@ -376,7 +376,14 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             let callListController = CallListController(context: self.context, mode: .navigation)
             self.pushViewController(callListController)
         case .savedMessages:
-            self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self, context: self.context, chatLocation: .peer(id: self.context.account.peerId)))
+            let context = self.context
+            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] peer in
+                guard let self, let peer else {
+                    return
+                }
+                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self, context: context, chatLocation: .peer(peer)))
+            })
         case .settings:
             let settingsController: ViewController
             if (self.context.sharedContext as? SharedAccountContextImpl)?.settingsV2Enabled == true {

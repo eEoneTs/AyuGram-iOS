@@ -379,9 +379,9 @@ public final class InsuVPNManager {
         config.timeoutIntervalForResource = 25.0
         if let socksPort {
             config.connectionProxyDictionary = [
-                kCFNetworkProxiesSOCKSEnable as String: 1,
-                kCFNetworkProxiesSOCKSProxy as String: "127.0.0.1",
-                kCFNetworkProxiesSOCKSPort as String: socksPort
+                "SOCKSEnable": 1,
+                "SOCKSProxy": "127.0.0.1",
+                "SOCKSPort": socksPort
             ]
         }
         var request = URLRequest(url: url)

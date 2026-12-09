@@ -211,6 +211,13 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
     }
 
+    let insuLabel: String
+    switch InsuVPNManager.shared.state {
+    case .connected: insuLabel = "Вкл"
+    case .pausedSystemVPN: insuLabel = "Пауза"
+    case .connecting: insuLabel = "..."
+    case .off, .error: insuLabel = InsuVPNManager.shared.isEnabled ? "Ошибка" : "Выкл"
+    }
     let pageItems: [(AyuScreenPage, String, AyuScreenTint, String)] = [
         (.privacy, "eye.slash.fill", .purple, ghost ? s("Ayu.HeroGhostOn") : (hiddenCount > 0 ? "\(hiddenCount)/\(hidden.count)" : "")),
         (.chats, "bubble.left.and.bubble.right.fill", .blue, ""),
@@ -219,6 +226,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
         (.security, "lock.shield.fill", .green, ""),
         (.support, "questionmark.circle.fill", .gray, "")
     ]
+    entries.append(.link(id: 59, section: .pages, link: .insuvpn, symbol: "shield.lefthalf.filled", tint: .blue, title: "InsuVPN", label: insuLabel))
     for (index, item) in pageItems.enumerated() {
         entries.append(.link(id: 60 + index, section: .pages, link: .page(item.0), symbol: item.1, tint: item.2, title: s(item.0.titleKey), label: item.3))
     }
@@ -302,14 +310,6 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 615, section: .client, link: .effects, symbol: "sparkles", tint: .purple, title: s("Ayu.Effects.Title"), label: ""))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
-    let insuLabel: String
-    switch InsuVPNManager.shared.state {
-    case .connected: insuLabel = "Вкл"
-    case .pausedSystemVPN: insuLabel = "Пауза"
-    case .connecting: insuLabel = "..."
-    case .off, .error: insuLabel = InsuVPNManager.shared.isEnabled ? "Ошибка" : "Выкл"
-    }
-    entries.append(.link(id: 619, section: .client, link: .insuvpn, symbol: "shield.lefthalf.filled", tint: .blue, title: "InsuVPN", label: insuLabel))
     if hasAppearance {
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))

@@ -9,6 +9,7 @@ sgdeps = [
     "//Swiftgram/SGAPIWebSettings:SGAPIWebSettings",
     "//Swiftgram/SGAPIToken:SGAPIToken",
     "//Swiftgram/AyuGramEffects:AyuGramEffects",
+    "//Swiftgram/InsuVPN:InsuVPN",
 ]
 sgsrcs = [
     "//Swiftgram/SGChatListSimpleSettingsSignal:SGChatListSimpleSettingsSignal",

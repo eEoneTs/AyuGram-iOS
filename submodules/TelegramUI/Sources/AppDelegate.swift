@@ -16,6 +16,7 @@ import SGStrings
 import SGSimpleSettings
 import SGSettingsUI
 import AyuSpotify
+import InsuVPN
 import MediaPlaybackHeaderPanelComponent
 import UIKit
 import SwiftSignalKit
@@ -1606,6 +1607,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     }
                     print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
                     // AyuGram: offer a newer build once the interface is up.
+                    InsuVPNManager.shared.attach(sharedContext: context.context.sharedContext)
                     ayuGramPresentUpdateIfNeeded(context: context.context)
                     ayuGramOpenWebSearch = { context, query in
                         guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {

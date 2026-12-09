@@ -1,6 +1,7 @@
 // MARK: Swiftgram
 import SGSimpleSettings
 import SGStrings
+import InsuVPN
 
 import Foundation
 import UIKit
@@ -6994,6 +6995,29 @@ public func presentChatListTabBarMenu(
                 AyuGramSettings.shared.setGhostMode(!ghostEnabled)
                 let text = i18n(ghostEnabled ? "Ayu.GhostDisabledToast" : "Ayu.GhostEnabledToast", locale)
                 context.sharedContext.mainWindow?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), on: .root)
+            })))
+            items.append(.separator)
+        }
+        do {
+            let insuEnabled = InsuVPNManager.shared.isEnabled
+            let insuTitle: String
+            switch InsuVPNManager.shared.state {
+            case .connected:
+                insuTitle = "InsuVPN: Вкл (выключить)"
+            case .pausedSystemVPN:
+                insuTitle = "InsuVPN: Пауза (системный VPN)"
+            case .connecting:
+                insuTitle = "InsuVPN: Подключение..."
+            case .off, .error:
+                insuTitle = insuEnabled ? "InsuVPN: Ошибка (выключить)" : "InsuVPN: Выкл (включить)"
+            }
+            items.append(.action(ContextMenuActionItem(text: insuTitle, icon: { theme in
+                return generateTintedImage(image: UIImage(systemName: insuEnabled ? "shield.lefthalf.filled" : "shield"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                InsuVPNManager.shared.toggle()
+                let toastText = InsuVPNManager.shared.isEnabled ? "InsuVPN включён" : "InsuVPN выключен"
+                context.sharedContext.mainWindow?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: toastText, timeout: nil, customUndoText: nil), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), on: .root)
             })))
             items.append(.separator)
         }

@@ -49,6 +49,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Gifts/GiftViewScreen:GiftViewScreen",
         "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
         "//Swiftgram/AyuSpotify:AyuSpotify",
+        "//Swiftgram/InsuVPN:InsuVPN",
     ],
     visibility = [
         "//visibility:public",

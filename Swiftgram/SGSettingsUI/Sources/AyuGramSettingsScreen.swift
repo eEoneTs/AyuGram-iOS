@@ -13,6 +13,7 @@ import SGItemListUI
 import SGSimpleSettings
 import SGStrings
 import AyuSpotify
+import InsuVPN
 
 private enum AyuScreenSection: Int32 {
     case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, power, update, security, support, assistant, pages
@@ -76,7 +77,7 @@ private enum AyuScreenToggle: Equatable {
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, effects, update, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, video, deepLinks, hiddenChats
+    case history, appearance, effects, update, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, insuvpn, video, deepLinks, hiddenChats
     case page(AyuScreenPage)
     case spotify
     case sensitiveContent
@@ -301,6 +302,14 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 615, section: .client, link: .effects, symbol: "sparkles", tint: .purple, title: s("Ayu.Effects.Title"), label: ""))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
+    let insuLabel: String
+    switch InsuVPNManager.shared.state {
+    case .connected: insuLabel = "Вкл"
+    case .pausedSystemVPN: insuLabel = "Пауза"
+    case .connecting: insuLabel = "..."
+    case .off, .error: insuLabel = InsuVPNManager.shared.isEnabled ? "Ошибка" : "Выкл"
+    }
+    entries.append(.link(id: 619, section: .client, link: .insuvpn, symbol: "shield.lefthalf.filled", tint: .blue, title: "InsuVPN", label: insuLabel))
     if hasAppearance {
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
@@ -553,6 +562,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         }
     case .plugins:
         push(ayuGramPluginsController(context: context))
+    case .insuvpn:
+        push(ayuGramInsuVPNController(context: context))
     case .larpStars:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         present(promptController(context: context, text: i18n("Ayu.LarpStarsInfo", data.strings.baseLanguageCode), value: AyuGramLarpBalance.stars.map { "\($0)" } ?? "", placeholder: "1000000", characterLimit: 15, apply: { value in
@@ -776,6 +787,7 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("spotify", .link(.spotify), "Ayu.Spotify.Title", true),
     ("spotifyplayer", .spotifyPlayer, "Ayu.Spotify.OpenPlayer", true),
     ("plugins", .link(.plugins), "Ayu.Plugins.Title", false),
+    ("insuvpn", .link(.insuvpn), "InsuVPN", false),
     ("assistant", .link(.assistant), "Ayu.Assistant", false),
     ("searchengine", .link(.searchEngine), "Ayu.SearchEngine", false),
     ("aiprovider", .link(.aiProvider), "Ayu.AIProvider", false),

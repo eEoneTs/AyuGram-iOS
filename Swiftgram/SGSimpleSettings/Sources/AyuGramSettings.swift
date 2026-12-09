@@ -182,6 +182,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
     public var disableLinkWarning = false
     public var disableGreetingSticker = false
     public var dimDeletedMessages = false
+    public var deletedRedCrossIcon = false
     public var repeatMessage = true
     public var confirmStickers = false
     public var confirmGifs = false
@@ -222,6 +223,7 @@ public struct AyuGramExtraSettings: Codable, Equatable {
         self.disableLinkWarning = try container.decodeIfPresent(Bool.self, forKey: .disableLinkWarning) ?? defaults.disableLinkWarning
         self.disableGreetingSticker = try container.decodeIfPresent(Bool.self, forKey: .disableGreetingSticker) ?? defaults.disableGreetingSticker
         self.dimDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .dimDeletedMessages) ?? defaults.dimDeletedMessages
+        self.deletedRedCrossIcon = try container.decodeIfPresent(Bool.self, forKey: .deletedRedCrossIcon) ?? defaults.deletedRedCrossIcon
         self.repeatMessage = try container.decodeIfPresent(Bool.self, forKey: .repeatMessage) ?? defaults.repeatMessage
         self.confirmStickers = try container.decodeIfPresent(Bool.self, forKey: .confirmStickers) ?? defaults.confirmStickers
         self.confirmGifs = try container.decodeIfPresent(Bool.self, forKey: .confirmGifs) ?? defaults.confirmGifs

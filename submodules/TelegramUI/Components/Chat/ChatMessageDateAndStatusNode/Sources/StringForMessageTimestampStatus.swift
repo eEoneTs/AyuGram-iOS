@@ -6,6 +6,7 @@ import TelegramStringFormatting
 import TextFormat
 import LocalizedPeerData
 import AccountContext
+import SGSimpleSettings
 
 public enum MessageTimestampStatusFormat {
     case full
@@ -258,6 +259,9 @@ public func stringForMessageTimestampStatus(
         }
     }
     
-    if message._asMessage().ayuHistory?.deletedAt != nil { dateText = "🗑︎ " + dateText }
+    if message._asMessage().ayuHistory?.deletedAt != nil {
+        let marker = AyuGramSettings.shared.extra.deletedRedCrossIcon ? "❌ " : "🗑︎ "
+        dateText = marker + dateText
+    }
     return dateText
 }

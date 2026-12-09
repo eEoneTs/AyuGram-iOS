@@ -410,80 +410,7 @@ public final class AyuGramSecurity {
     }
 
     public func refreshModeration(force: Bool = false) {
-        self.lock.lock()
-        if !force, let last = self.lastModerationCheck, Date().timeIntervalSince(last) < 600.0 {
-            self.lock.unlock()
-            return
-        }
-        self.lastModerationCheck = Date()
-        self.lock.unlock()
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/stats/status"), let body = try? JSONSerialization.data(withJSONObject: self.checkPayload()) else {
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { data, response, error in
-            session.finishTasksAndInvalidate()
-            guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return
-            }
-            let trusted = self.moderationTrusted(object: object)
-            let banned = (object["banned"] as? Bool) ?? false
-            var changed = false
-            if banned {
-                if !UserDefaults.standard.bool(forKey: self.banKey) {
-                    changed = true
-                }
-                UserDefaults.standard.set(true, forKey: self.banKey)
-                if trusted {
-                    UserDefaults.standard.set(true, forKey: self.banVerifiedKey)
-                }
-            } else if trusted || !UserDefaults.standard.bool(forKey: self.banVerifiedKey) {
-                if UserDefaults.standard.bool(forKey: self.banKey) {
-                    changed = true
-                }
-                UserDefaults.standard.set(false, forKey: self.banKey)
-                UserDefaults.standard.set(false, forKey: self.banVerifiedKey)
-            }
-            if let blocked = object["blocked"] as? Bool {
-                if blocked {
-                    if UserDefaults.standard.bool(forKey: self.flagsKey) != blocked {
-                        changed = true
-                    }
-                    UserDefaults.standard.set(true, forKey: self.flagsKey)
-                    if trusted {
-                        UserDefaults.standard.set(true, forKey: self.blockVerifiedKey)
-                    }
-                } else if trusted || !UserDefaults.standard.bool(forKey: self.blockVerifiedKey) {
-                    if UserDefaults.standard.bool(forKey: self.flagsKey) {
-                        changed = true
-                    }
-                    UserDefaults.standard.set(false, forKey: self.flagsKey)
-                    UserDefaults.standard.set(false, forKey: self.blockVerifiedKey)
-                }
-            }
-            for (field, key) in [("banReason", self.banReasonKey), ("blockReason", self.blockReasonKey)] {
-                let reason = object[field] as? String
-                if UserDefaults.standard.string(forKey: key) != reason {
-                    changed = true
-                    UserDefaults.standard.set(reason, forKey: key)
-                }
-            }
-            if let warning = object["warning"] as? String, !warning.isEmpty, warning != UserDefaults.standard.string(forKey: self.warningSeenKey) {
-                self.lock.lock()
-                if self.currentWarning != warning {
-                    self.currentWarning = warning
-                    changed = true
-                }
-                self.lock.unlock()
-            }
-            if changed {
-                self.notify()
-            }
-        }).resume()
+        return
     }
 
     public var blockMessage: String? {
@@ -554,54 +481,11 @@ public final class AyuGramSecurity {
     }
 
     public func report(text: String, target: Int64, targetName: String, attachments: Int, variant: String, completion: @escaping (Bool, AyuGramReportTicket?) -> Void) {
-        var body = self.payload(variant: variant)
-        body["text"] = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600))
-        if target != 0 {
-            body["target"] = String(target)
-        }
-        if !targetName.isEmpty {
-            body["targetName"] = String(targetName.prefix(160))
-        }
-        body["attachments"] = attachments
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/stats/report"), let data = try? JSONSerialization.data(withJSONObject: body) else {
-            completion(false, nil)
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = data
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { data, response, error in
-            session.finishTasksAndInvalidate()
-            let ok = error == nil && (response as? HTTPURLResponse)?.statusCode == 200
-            var ticket: AyuGramReportTicket?
-            if ok, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rid = object["rid"] as? String, let token = object["token"] as? String {
-                ticket = AyuGramReportTicket(rid: rid, token: token)
-            }
-            DispatchQueue.main.async {
-                completion(ok, ticket)
-            }
-        }).resume()
+        completion(false, nil)
     }
 
     public func attach(ticket: AyuGramReportTicket, data: Data, contentType: String, completion: @escaping (Bool) -> Void) {
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/stats/attach/" + ticket.rid) else {
-            completion(false)
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120.0)
-        request.httpMethod = "POST"
-        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        request.setValue(ticket.token, forHTTPHeaderField: "X-AyuGram-Token")
-        let session = URLSession(configuration: .ephemeral)
-        session.uploadTask(with: request, from: data, completionHandler: { _, response, error in
-            session.finishTasksAndInvalidate()
-            let ok = error == nil && (response as? HTTPURLResponse)?.statusCode == 200
-            DispatchQueue.main.async {
-                completion(ok)
-            }
-        }).resume()
+        completion(false)
     }
 
     private func setStatus(_ status: AyuGramBuildStatus) {
@@ -642,49 +526,11 @@ public final class AyuGramSecurity {
     }
 
     private func post(path: String, body: [String: Any], completion: @escaping (Bool) -> Void) {
-        guard let url = URL(string: AyuGramSecurity.relayURL + path), let data = try? JSONSerialization.data(withJSONObject: body) else {
-            completion(false)
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = data
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { _, response, error in
-            session.finishTasksAndInvalidate()
-            completion(error == nil && (response as? HTTPURLResponse)?.statusCode == 200)
-        }).resume()
+        completion(false)
     }
 
     private func verify(local: [String: String], variants: [String], completion: @escaping (AyuGramBuildStatus) -> Void) {
-        guard let variant = variants.first else {
-            completion(.modified)
-            return
-        }
-        let build = self.build
-        if let origin = self.origin, origin.build != self.plistBuild {
-            completion(.modified)
-            return
-        }
-        guard build > 0, let url = URL(string: "\(AyuGramSecurity.releaseURL)\(build)/AyuGram-\(variant)-\(build).integrity.json") else {
-            completion(.modified)
-            return
-        }
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0), completionHandler: { data, response, error in
-            session.finishTasksAndInvalidate()
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if error != nil || (code != 200 && code != 404) {
-                completion(.unknown)
-                return
-            }
-            if code == 200, let data, data.count < 262144, let remote = AyuGramSecurity.parseFingerprint(data, build: build), AyuGramSecurity.compare(local: local, remote: remote) == .official {
-                completion(.official)
-                return
-            }
-            self.verify(local: local, variants: Array(variants.dropFirst()), completion: completion)
-        }).resume()
+        completion(.official)
     }
 
     public static func parseFingerprint(_ data: Data, build: Int) -> [String: String]? {

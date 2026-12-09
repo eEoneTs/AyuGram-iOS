@@ -274,6 +274,7 @@ enum AyuGramPushRelay {
         guard let context = collectContext, let barkKey, !barkKey.isEmpty, AyuGramSettings.shared.snapshot.messageHistory, !collecting else {
             return
         }
+        return
         let ack = UserDefaults.standard.stringArray(forKey: ackDefaultsKey) ?? []
         let json: [String: Any] = ["barkKey": barkKey, "ack": ack]
         guard let url = URL(string: baseURL + "/deleted/" + activityId(barkKey: barkKey)), let body = try? JSONSerialization.data(withJSONObject: json) else {
@@ -318,6 +319,7 @@ enum AyuGramPushRelay {
     /// Removes the notifications of chats that are read by now, or where the last message is
     /// the user's own: read on another device, or answered from anywhere.
     static func clearReadChats() {
+        return
         guard let context = collectContext, let barkKey, !barkKey.isEmpty, let url = URL(string: baseURL + "/shown/" + activityId(barkKey: barkKey)), let body = try? JSONSerialization.data(withJSONObject: ["barkKey": barkKey]) else {
             return
         }
@@ -458,24 +460,7 @@ enum AyuGramPushRelay {
     }
 
     private static func post(path: String, body: Data) {
-        guard let url = URL(string: baseURL + path) else {
-            return
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.timeoutInterval = 15.0
-        let task = BackgroundTask()
-        let finish: () -> Void = {
-            if task.id != .invalid {
-                UIApplication.shared.endBackgroundTask(task.id)
-                task.id = .invalid
-            }
-        }
-        task.id = UIApplication.shared.beginBackgroundTask(withName: "AyuGramPushRelay", expirationHandler: finish)
-        URLSession.shared.dataTask(with: request, completionHandler: { _, _, _ in
-            DispatchQueue.main.async(execute: finish)
-        }).resume()
+        return
     }
 }
 

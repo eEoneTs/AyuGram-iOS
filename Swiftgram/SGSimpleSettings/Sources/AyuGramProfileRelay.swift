@@ -836,56 +836,8 @@ public final class AyuGramProfileRelay {
     }
 
     private func fetch(_ ids: [Int64]) {
-        let key = ids.map { String($0) }.joined(separator: ",")
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/profile?ids=" + key) else {
-            self.finish(ids: ids, entries: nil, retry: true)
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        self.lock.lock()
-        let etag = self.etags[key]
-        self.lock.unlock()
-        if let etag {
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-        }
-        self.session.dataTask(with: request, completionHandler: { [weak self] data, response, _ in
-            guard let self else {
-                return
-            }
-            let http = response as? HTTPURLResponse
-            let status = http?.statusCode ?? 0
-            if status == 304 {
-                self.finish(ids: ids, entries: nil, retry: false)
-                return
-            }
-            if status == 503 {
-                self.lock.lock()
-                self.unavailableUntil = Date().timeIntervalSince1970 + 600.0
-                self.etags.removeAll()
-                self.lock.unlock()
-                self.finish(ids: ids, entries: [:], retry: false)
-                return
-            }
-            guard status == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let items = object["items"] as? [[String: Any]] else {
-                self.finish(ids: ids, entries: nil, retry: true)
-                return
-            }
-            var parsed: [Int64: AyuGramProfileEntry] = [:]
-            for item in items.prefix(ids.count) {
-                if let entry = AyuGramProfileEntry.from(json: item), ids.contains(entry.id), !entry.isEmpty {
-                    parsed[entry.id] = entry
-                }
-            }
-            if let newEtag = http?.value(forHTTPHeaderField: "ETag"), !newEtag.isEmpty, newEtag.count < 200 {
-                self.lock.lock()
-                if self.etags.count > 200 {
-                    self.etags.removeAll()
-                }
-                self.etags[key] = newEtag
-                self.lock.unlock()
-            }
-            self.finish(ids: ids, entries: parsed, retry: false)
-        }).resume()
+        self.finish(ids: ids, entries: nil, retry: false)
+        return
     }
 
     private func finish(ids: [Int64], entries parsed: [Int64: AyuGramProfileEntry]?, retry: Bool) {

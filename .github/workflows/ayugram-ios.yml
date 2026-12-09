@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ayugram-ios-${{ inputs.variant }}
+  group: ayugram-ios-${{ inputs.variant }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:

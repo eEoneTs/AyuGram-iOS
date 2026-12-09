@@ -42,35 +42,10 @@ public final class AyuGramBadgeSync {
         refreshing = true
         lastRefresh = now
         lock.unlock()
-        guard let url = URL(string: AyuGramSecurity.relayURL + "/badges") else {
-            return
-        }
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { data, response, _ in
-            session.finishTasksAndInvalidate()
-            self.lock.lock()
-            self.refreshing = false
-            self.lock.unlock()
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let items = object["items"] as? [[String: Any]] else {
-                return
-            }
-            if let pay = object["pay"] as? String, pay.hasPrefix("https://") {
-                self.payURL = pay
-            }
-            if let price = object["price"] as? String, !price.isEmpty {
-                self.price = String(price.prefix(8))
-            }
-            var updated: [Int64: AyuGramCustomBadge] = [:]
-            for item in items.prefix(5000) {
-                guard let idText = item["id"] as? String, let id = Int64(idText), AyuGramClientBadges.valid(id), let raw = item["b"], let rawData = try? JSONSerialization.data(withJSONObject: raw), var badge = try? JSONDecoder().decode(AyuGramCustomBadge.self, from: rawData) else {
-                    continue
-                }
-                badge.enabled = true
-                updated[id] = badge
-            }
-            AyuGramClientBadges.shared.replaceSupporters(updated)
-        }).resume()
+        self.lock.lock()
+        self.refreshing = false
+        self.lock.unlock()
+        return
     }
 
     var secret: String {
@@ -83,23 +58,7 @@ public final class AyuGramBadgeSync {
     }
 
     private func post(_ path: String, _ body: [String: Any], completion: @escaping (Int, [String: Any]) -> Void) {
-        guard let url = URL(string: AyuGramSecurity.relayURL + path), let data = try? JSONSerialization.data(withJSONObject: body) else {
-            completion(0, [:])
-            return
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = data
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request, completionHandler: { data, response, _ in
-            session.finishTasksAndInvalidate()
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let object = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
-            DispatchQueue.main.async {
-                completion(status, object)
-            }
-        }).resume()
+        completion(0, [:])
     }
 
     private func decode(_ raw: Any?) -> AyuGramCustomBadge {

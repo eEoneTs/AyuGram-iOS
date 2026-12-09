@@ -14,16 +14,12 @@ import UndoUI
 import SGStrings
 
 private final class AyuGramPluginsArguments {
-    let market: () -> Void
-    let toggleTranslate: (Bool) -> Void
     let toggle: (String, Bool) -> Void
     let open: (AyuGramPluginInfo) -> Void
     let installFile: () -> Void
     let installURL: () -> Void
 
-    init(market: @escaping () -> Void, toggleTranslate: @escaping (Bool) -> Void, toggle: @escaping (String, Bool) -> Void, open: @escaping (AyuGramPluginInfo) -> Void, installFile: @escaping () -> Void, installURL: @escaping () -> Void) {
-        self.market = market
-        self.toggleTranslate = toggleTranslate
+    init(toggle: @escaping (String, Bool) -> Void, open: @escaping (AyuGramPluginInfo) -> Void, installFile: @escaping () -> Void, installURL: @escaping () -> Void) {
         self.toggle = toggle
         self.open = open
         self.installFile = installFile
@@ -32,9 +28,6 @@ private final class AyuGramPluginsArguments {
 }
 
 private enum AyuGramPluginsEntry: ItemListNodeEntry {
-    case market(Int, String, String)
-    case translateDescriptions(Int, String, Bool)
-    case marketInfo(Int, String)
     case header(Int, String)
     case plugin(Int, AyuGramPluginInfo)
     case empty(Int, String)
@@ -44,18 +37,16 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .market, .translateDescriptions, .marketInfo:
-            return 0
         case .header, .plugin, .empty:
-            return 1
+            return 0
         case .installFile, .installURL, .footer:
-            return 2
+            return 1
         }
     }
 
     var stableId: Int {
         switch self {
-        case let .market(id, _, _), let .translateDescriptions(id, _, _), let .marketInfo(id, _), let .header(id, _), let .plugin(id, _), let .empty(id, _), let .installFile(id, _), let .installURL(id, _), let .footer(id, _):
+        case let .header(id, _), let .plugin(id, _), let .empty(id, _), let .installFile(id, _), let .installURL(id, _), let .footer(id, _):
             return id
         }
     }
@@ -66,12 +57,6 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
 
     static func == (lhs: AyuGramPluginsEntry, rhs: AyuGramPluginsEntry) -> Bool {
         switch (lhs, rhs) {
-        case let (.market(lId, lText, lLabel), .market(rId, rText, rLabel)):
-            return lId == rId && lText == rText && lLabel == rLabel
-        case let (.translateDescriptions(lId, lText, lVal), .translateDescriptions(rId, rText, rVal)):
-            return lId == rId && lText == rText && lVal == rVal
-        case let (.marketInfo(lId, lText), .marketInfo(rId, rText)):
-            return lId == rId && lText == rText
         case let (.header(lId, lText), .header(rId, rText)):
             return lId == rId && lText == rText
         case let (.plugin(lId, lInfo), .plugin(rId, rInfo)):
@@ -92,16 +77,6 @@ private enum AyuGramPluginsEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let args = arguments as! AyuGramPluginsArguments
         switch self {
-        case let .market(_, text, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("bag.fill", color: AyuGramRowColor.purple), title: text, label: label, sectionId: self.section, style: .blocks, action: {
-                args.market()
-            })
-        case let .translateDescriptions(_, text, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, icon: ayuGramRowIcon("character.book.closed.fill", color: AyuGramRowColor.blue), title: text, value: value, maximumNumberOfLines: 0, sectionId: self.section, style: .blocks, updated: { value in
-                args.toggleTranslate(value)
-            })
-        case let .marketInfo(_, text):
-            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .header(_, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .plugin(_, info):
@@ -270,13 +245,7 @@ public func ayuGramInstallPlugin(context: AccountContext, fileURL: URL, present:
     let locale = presentationData.strings.baseLanguageCode
     do {
         let package = try ayuGramReadPluginPackage(at: fileURL)
-        guard let data = try? Data(contentsOf: fileURL), data.count <= 2 * 1024 * 1024 else {
-            ayuGramPresentPluginInstall(context: context, package: package, present: present)
-            return
-        }
-        AyuGramMarketClient.shared.scan(data: data, name: fileURL.lastPathComponent, completion: { scan in
-            ayuGramPresentPluginInstall(context: context, package: package, notice: scan.map { ayuGramMarketScanText($0, locale: locale) }, present: present)
-        })
+        ayuGramPresentPluginInstall(context: context, package: package, present: present)
     } catch {
         present(textAlertController(context: context, title: nil, text: i18n("Ayu.Plugins.BadFile", locale), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
     }
@@ -311,13 +280,8 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     var openImpl: ((AyuGramPluginInfo) -> Void)?
     var installFileImpl: (() -> Void)?
     var installURLImpl: (() -> Void)?
-    var marketImpl: (() -> Void)?
     var pushImpl: ((ViewController) -> Void)?
-    let arguments = AyuGramPluginsArguments(market: {
-        marketImpl?()
-    }, toggleTranslate: { value in
-        AyuGramPluginTranslator.enabled = value
-    }, toggle: { id, value in
+    let arguments = AyuGramPluginsArguments(toggle: { id, value in
         AyuGramPluginManager.shared.setEnabled(id, value)
     }, open: { info in
         openImpl?(info)
@@ -339,9 +303,6 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let locale = presentationData.strings.baseLanguageCode
         var entries: [AyuGramPluginsEntry] = []
-        entries.append(.market(-3, i18n("Ayu.Market.Title", locale), ""))
-        entries.append(.translateDescriptions(-2, i18n("Ayu.Plugins.TranslateDescriptions", locale), AyuGramPluginTranslator.enabled))
-        entries.append(.marketInfo(-1, i18n("Ayu.Market.EntryInfo", locale)))
         entries.append(.header(0, i18n("Ayu.Plugins.Installed", locale)))
         let plugins = AyuGramPluginManager.shared.plugins.sorted(by: { $0.installedAt < $1.installedAt })
         if plugins.isEmpty {
@@ -362,9 +323,6 @@ public func ayuGramPluginsController(context: AccountContext) -> ViewController 
     }
     pushImpl = { [weak controller] next in
         (controller?.navigationController as? NavigationController)?.pushViewController(next)
-    }
-    marketImpl = { [weak controller] in
-        (controller?.navigationController as? NavigationController)?.pushViewController(ayuGramMarketController(context: context))
     }
     installFileImpl = { [weak controller] in
         guard let controller else {

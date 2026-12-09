@@ -19,7 +19,7 @@ private enum AyuEffectsToggle: Equatable {
 }
 
 private enum AyuEffectsPicker: Equatable {
-    case deleteStyle, sendStyle, ringColor, profileExtras, glassStyle
+    case deleteStyle, sendStyle, ringColor, glassStyle
 }
 
 private enum AyuEffectsSlider: Equatable {
@@ -208,7 +208,6 @@ private func ayuEffectsEntries(data: PresentationData, effects: AyuGramEffectsSe
     entries.append(.toggle(id: 710, section: .interface, key: .avatarRings, symbol: "circle.dashed", tint: .purple, title: s("Ayu.Effects.AvatarRings"), subtitle: s("Ayu.Effects.AvatarRingsInfo"), value: effects.avatarRings, enabled: on))
     entries.append(.picker(id: 715, section: .interface, key: .ringColor, symbol: "paintpalette.fill", tint: .pink, title: s("Ayu.Effects.RingColor"), label: s(ayuEffectsRingColorKey(effects.avatarRingColor)), enabled: on && effects.avatarRings))
     entries.append(.toggle(id: 717, section: .interface, key: .profileBubbles, symbol: "bubbles.and.sparkles.fill", tint: .blue, title: s("Ayu.Effects.ProfileBubbles"), subtitle: s("Ayu.Effects.ProfileBubblesInfo"), value: effects.profileBubbles, enabled: on))
-    entries.append(.picker(id: 718, section: .interface, key: .profileExtras, symbol: "person.crop.circle.badge.plus", tint: .blue, title: s("Ayu.ProfileExtras.Title"), label: "", enabled: true))
     entries.append(.footer(id: 720, section: .interface, text: s("Ayu.Effects.InterfaceFooter")))
     return entries
 }
@@ -273,8 +272,6 @@ public func ayuGramEffectsController(context: AccountContext) -> ViewController 
             ayuEffectsPresentChoice(context: context, present: presentController, options: AyuGramEffectsSettings.RingColor.allCases, current: effects.avatarRingColor, title: { i18n(ayuEffectsRingColorKey($0), locale) }, select: { value in
                 AyuGramSettings.shared.updateEffects { $0.avatarRingColor = value }
             })
-        case .profileExtras:
-            pushController?(ayuGramProfileExtrasController(context: context))
         case .glassStyle:
             ayuEffectsPresentChoice(context: context, present: presentController, options: [true, false], current: effects.glassTinted, title: { i18n($0 ? "Ayu.Effects.GlassStyle.Tinted" : "Ayu.Effects.GlassStyle.Clear", locale) }, select: { value in
                 AyuGramSettings.shared.updateEffects { $0.glassTinted = value }

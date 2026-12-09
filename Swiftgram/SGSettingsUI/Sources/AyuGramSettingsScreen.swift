@@ -15,7 +15,7 @@ import SGStrings
 import AyuSpotify
 
 private enum AyuScreenSection: Int32 {
-    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, power, update, security, support, assistant, donate, pages
+    case hero, ghost, hide, behavior, content, chats, history, transfer, video, client, power, update, security, support, assistant, pages
 }
 
 private enum AyuScreenPage: Equatable {
@@ -39,7 +39,7 @@ private enum AyuScreenPage: Equatable {
         case .security:
             return [.security]
         case .support:
-            return [.support, .donate]
+            return [.support]
         }
     }
 
@@ -71,14 +71,13 @@ private enum AyuScreenToggle: Equatable {
     case ignoreProtection, screenshots, ignoreIOSRestrictions
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
-    case anonymousStats, assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case checkLinks, scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
+    case assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature
+    case scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, effects, update, checkUpdates, channel, developer, importChat, silentSending, sessionLog, buildInfo, reportScam, searchEngine, assistant, aiProvider, aiKey, aiModel, donate, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, supporter, video, profileExtras, deepLinks, hiddenChats
+    case history, appearance, effects, update, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, video, deepLinks, hiddenChats
     case page(AyuScreenPage)
-    case profileDesigner
     case spotify
     case sensitiveContent
 }
@@ -297,14 +296,11 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.footer(id: 590, section: .video, text: s("Ayu.Video.SectionFooter")))
 
     entries.append(.header(id: 600, section: .client, text: s("Ayu.ClientSection")))
-    entries.append(.link(id: 605, section: .client, link: .supporter, symbol: "heart.circle.fill", tint: .red, title: s("Ayu.SupporterBadge"), label: ""))
     entries.append(.toggle(id: 610, section: .client, key: .premium, symbol: "star.fill", tint: .purple, title: s("Ayu.LocalPremium"), subtitle: s("Ayu.LocalPremiumInfo"), value: client.localPremium, enabled: true))
     entries.append(.link(id: 612, section: .client, link: .larpStars, symbol: "star.circle.fill", tint: .orange, title: s("Ayu.LarpStars"), label: AyuGramLarpBalance.stars.map { "\($0)" } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 614, section: .client, link: .larpTon, symbol: "diamond.fill", tint: .blue, title: s("Ayu.LarpTon"), label: AyuGramLarpBalance.tonNano.map { AyuGramLarpBalance.formatTon($0) } ?? s("Ayu.LarpOff")))
     entries.append(.link(id: 615, section: .client, link: .effects, symbol: "sparkles", tint: .purple, title: s("Ayu.Effects.Title"), label: ""))
     entries.append(.link(id: 616, section: .client, link: .plugins, symbol: "puzzlepiece.extension.fill", tint: .green, title: s("Ayu.Plugins.Title"), label: AyuGramPluginManager.shared.plugins.isEmpty ? "" : "\(AyuGramPluginManager.shared.plugins.filter { $0.enabled }.count)"))
-    entries.append(.link(id: 617, section: .client, link: .profileExtras, symbol: "person.crop.circle.badge.plus", tint: .blue, title: s("Ayu.ProfileExtras.Title"), label: ""))
-    entries.append(.link(id: 618, section: .client, link: .profileDesigner, symbol: "square.on.square.dashed", tint: .purple, title: s("Ayu.Designer.Title"), label: ""))
     if hasAppearance {
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
@@ -339,27 +335,15 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 655, section: .power, key: .heatGuard, symbol: "flame.fill", tint: .red, title: s("Ayu.Power.HeatGuard"), subtitle: s("Ayu.Power.HeatGuardInfo"), value: AyuGramPower.heatGuard, enabled: true))
     entries.append(.footer(id: 656, section: .power, text: s("Ayu.Power.Footer")))
 
-    let security = AyuGramSecurity.shared
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
-    entries.append(.link(id: 691, section: .security, link: .buildInfo, symbol: security.status == .official ? "checkmark.shield.fill" : "exclamationmark.shield.fill", tint: security.status == .official ? .green : (security.status == .modified ? .red : .gray), title: s("Ayu.BuildStatus"), label: ayuGramBuildStatusTitle(security.status, locale: data.strings.baseLanguageCode)))
-    entries.append(.toggle(id: 693, section: .security, key: .checkLinks, symbol: "link.badge.plus", tint: .red, title: s("Ayu.Guard.CheckLinks"), subtitle: s("Ayu.Guard.CheckLinksInfo"), value: AyuGramLinkSafety.checkLinks, enabled: true))
     let vulnerable = AyuGramLinkSafety.isVulnerableSystem
     entries.append(.toggle(id: 694, section: .security, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
     entries.append(.toggle(id: 695, section: .security, key: .sessionGuard, symbol: "person.badge.key.fill", tint: .orange, title: s("Ayu.Guard.Session"), subtitle: s("Ayu.Guard.SessionInfo"), value: AyuGramLinkSafety.sessionGuard, enabled: true))
     entries.append(.link(id: 696, section: .security, link: .hiddenChats, symbol: "eye.slash.fill", tint: .gray, title: s("Ayu.Hidden.Title"), label: ""))
-    entries.append(.toggle(id: 697, section: .security, key: .anonymousStats, symbol: "chart.bar.fill", tint: .indigo, title: s("Ayu.AnonymousStats"), subtitle: nil, value: extra.anonymousStats, enabled: true))
-    entries.append(.footer(id: 698, section: .security, text: s("Ayu.AnonymousStatsInfo")))
 
     entries.append(.header(id: 700, section: .support, text: s("Ayu.SupportSection")))
-    entries.append(.link(id: 710, section: .support, link: .channel, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.SupportChannel"), label: ""))
-    entries.append(.link(id: 720, section: .support, link: .developer, symbol: "person.crop.circle.fill", tint: .purple, title: s("Ayu.SupportDeveloper"), label: ""))
     entries.append(.link(id: 730, section: .support, link: .sessionLog, symbol: "doc.text.fill", tint: .gray, title: s("Ayu.SessionLog"), label: ""))
     entries.append(.link(id: 735, section: .support, link: .deepLinks, symbol: "link.circle.fill", tint: .teal, title: s("Ayu.DeepLink.Title"), label: ""))
-    entries.append(.link(id: 740, section: .support, link: .checkUpdates, symbol: "arrow.triangle.2.circlepath", tint: .gray, title: s("Ayu.CheckUpdates"), label: ""))
-
-    entries.append(.header(id: 800, section: .donate, text: s("Ayu.DonateSection")))
-    entries.append(.link(id: 810, section: .donate, link: .donate, symbol: "heart.fill", tint: .pink, title: s("Ayu.Donate"), label: ""))
-    entries.append(.footer(id: 820, section: .donate, text: s("Ayu.DonateFooter")))
     return entries
 }
 
@@ -390,8 +374,6 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .confirmStickers: settings.updateExtra { $0.confirmStickers = value }
     case .confirmGifs: settings.updateExtra { $0.confirmGifs = value }
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
-    case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
-    case .checkLinks: AyuGramLinkSafety.checkLinks = value
     case .cap60:
         AyuGramPower.cap60 = value
         NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
@@ -561,8 +543,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramDeepLinksController(context: context))
     case .effects:
         push(ayuGramEffectsController(context: context))
-    case .profileDesigner:
-        ayuGramOpenProfileDesigner(context: context, push: push, present: present)
     case let .page(page):
         push(ayuGramSettingsScreen(context: context, page: page))
     case .history:
@@ -571,8 +551,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         if let controller = ayuGramAppearanceEntryController(context: context) {
             push(controller)
         }
-    case .profileExtras:
-        push(ayuGramProfileExtrasController(context: context))
     case .plugins:
         push(ayuGramPluginsController(context: context))
     case .larpStars:
@@ -595,21 +573,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         if let info = AyuGramUpdates.shared.availableUpdate {
             present(ayuGramUpdateAlert(context: context, info: info))
         }
-    case .checkUpdates:
-        AyuGramUpdates.shared.check { info in
-            if let info {
-                present(ayuGramUpdateAlert(context: context, info: info))
-            } else {
-                let data = context.sharedContext.currentPresentationData.with { $0 }
-                present(textAlertController(context: context, title: nil, text: i18n("Ayu.UpToDate", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
-            }
-        }
-    case .channel:
-        ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
-    case .donate:
-        push(ayuGramDonateController(context: context))
-    case .developer:
-        ayuGramOpenDeveloper(context: context)
     case .sessionLog:
         guard let path = AyuGramSessionLog.path, !AyuGramSessionLog.read().isEmpty, let window = context.sharedContext.mainWindow else {
             let data = context.sharedContext.currentPresentationData.with { $0 }
@@ -626,10 +589,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             activity.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1.0, height: 1.0))
         }
         window.presentNative(activity)
-    case .buildInfo:
-        present(ayuGramBuildInfoAlert(context: context))
-    case .reportScam:
-        present(ayuGramScamReportPrompt(context: context, completion: {}))
     case .importChat:
         ayuGramImportChat(context: context)
     case .searchEngine:
@@ -715,8 +674,6 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             ActionSheetItemGroup(items: [ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, action: { [weak sheet] in sheet?.dismissAnimated() })])
         ])
         present(sheet)
-    case .supporter:
-        push(ayuGramSupporterController(context: context))
     case .video:
         push(ayuGramVideoSettingsController(context: context))
     case .aiModel:
@@ -806,8 +763,6 @@ private enum AyuDeepTarget {
     case link(AyuScreenLink)
     case deletedChats
     case swiftgram
-    case market
-    case submitPlugin
     case links
     case spotifyPlayer
 }
@@ -818,12 +773,9 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
     ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
     ("effects", .effects, "Ayu.DeepLink.Effects", true),
-    ("profileextras", .link(.profileExtras), "Ayu.ProfileExtras.Title", false),
     ("spotify", .link(.spotify), "Ayu.Spotify.Title", true),
     ("spotifyplayer", .spotifyPlayer, "Ayu.Spotify.OpenPlayer", true),
     ("plugins", .link(.plugins), "Ayu.Plugins.Title", false),
-    ("marketplace", .market, "Ayu.Market.Title", false),
-    ("submitplugin", .submitPlugin, "Ayu.Market.Form.Title", false),
     ("assistant", .link(.assistant), "Ayu.Assistant", false),
     ("searchengine", .link(.searchEngine), "Ayu.SearchEngine", false),
     ("aiprovider", .link(.aiProvider), "Ayu.AIProvider", false),
@@ -836,28 +788,22 @@ private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
     ("silentsending", .link(.silentSending), "Ayu.SilentSending", false),
     ("importchat", .link(.importChat), "Ayu.ImportChat", false),
     ("video", .link(.video), "Ayu.Video.Title", false),
-    ("supporter", .link(.supporter), "Ayu.SupporterBadge", false),
     ("larpstars", .link(.larpStars), "Ayu.LarpStars", false),
     ("larpton", .link(.larpTon), "Ayu.LarpTon", false),
-    ("buildinfo", .link(.buildInfo), "Ayu.BuildStatus", false),
-    ("channel", .link(.channel), "Ayu.SupportChannel", false),
-    ("developer", .link(.developer), "Ayu.SupportDeveloper", false),
     ("sessionlog", .link(.sessionLog), "Ayu.SessionLog", false),
-    ("checkupdates", .link(.checkUpdates), "Ayu.CheckUpdates", false),
-    ("donate", .link(.donate), "Ayu.Donate", false),
     ("swiftgram", .swiftgram, "Swiftgram", false),
     ("links", .links, "Ayu.DeepLink.Title", false)
 ]
 
 private let ayuDeepAliases: [String: String] = [
     "ayugram": "settings", "main": "settings", "appearance": "appearancesettings", "messagehistory": "history",
-    "market": "marketplace", "profile": "profileextras", "ai": "assistant", "aisettings": "aiprovider", "settingsai": "aiprovider", "ghostmode": "ghost", "updates": "checkupdates",
-    "log": "sessionlog", "build": "buildinfo", "import": "importchat", "badge": "supporter",
+    "ai": "assistant", "aisettings": "aiprovider", "settingsai": "aiprovider", "ghostmode": "ghost",
+    "log": "sessionlog", "import": "importchat",
     "stars": "larpstars", "ton": "larpton", "videosettings": "video", "sgsettings": "swiftgram",
     "apikey": "aikey", "key": "aikey", "aiapikey": "aikey", "token": "aikey", "groqkey": "aikey", "gemini": "geminikey", "geminiapikey": "geminikey",
     "provider": "aiprovider", "model": "aimodel", "language": "ailanguage", "persona": "aipersona", "style": "aistyle", "search": "searchengine",
-    "plugin": "plugins", "marketplaces": "marketplace", "store": "marketplace", "submit": "submitplugin", "assistantsettings": "assistant",
-    "deleted": "deletedchats", "effect": "effects", "profileextra": "profileextras", "support": "developer"
+    "plugin": "plugins", "assistantsettings": "assistant",
+    "deleted": "deletedchats", "effect": "effects"
 ]
 
 private let ayuDeepSettingsAliases: [String: String] = [
@@ -1022,11 +968,6 @@ public func ayuGramHandleDeepLink(context: AccountContext, url: URL, navigationC
         push(ayuGramDeletedChatsController(context: context))
     case .swiftgram:
         push(sgSettingsController(context: context))
-    case .market:
-        let slug = parts.count >= 2 ? parts[1] : (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "slug" })?.value ?? "")
-        push(slug.isEmpty ? ayuGramMarketController(context: context) : ayuGramMarketPluginController(context: context, slug: slug))
-    case .submitPlugin:
-        push(ayuGramMarketSubmitController(context: context, completed: {}))
     case .links:
         push(ayuGramDeepLinksController(context: context))
     case .spotifyPlayer:

@@ -2,13 +2,6 @@ import Foundation
 import NaturalLanguage
 import SGSimpleSettings
 
-struct AyuGramTranslatedPlugin: Codable, Equatable {
-    let name: String
-    let description: String
-    let about: String
-    let changelog: String
-}
-
 final class AyuGramPluginTranslator {
     static let shared = AyuGramPluginTranslator()
     private static let enabledKey = "ayugram.plugins.translateDescriptions"
@@ -30,9 +23,7 @@ final class AyuGramPluginTranslator {
     private let lock = NSLock()
     private let recognizer = NLLanguageRecognizer()
     private let session: URLSession
-    private var memoryCache: [String: AyuGramTranslatedPlugin] = [:]
     private var stringCache: [String: String] = [:]
-    private var pendingPlugins: [String: [(AyuGramTranslatedPlugin?) -> Void]] = [:]
     private var pendingStrings: [String: [(String?) -> Void]] = [:]
     private var rateWindow: [String: [TimeInterval]] = [:]
     private let ioQueue = DispatchQueue(label: "ayugram.plugins.translator.io", qos: .utility)
@@ -50,7 +41,6 @@ final class AyuGramPluginTranslator {
     }
 
     private struct DiskPayload: Codable {
-        var plugins: [String: AyuGramTranslatedPlugin]
         var strings: [String: String]
     }
 
@@ -59,7 +49,6 @@ final class AyuGramPluginTranslator {
             return
         }
         self.lock.lock()
-        self.memoryCache = decoded.plugins
         self.stringCache = decoded.strings
         self.lock.unlock()
     }
@@ -69,7 +58,7 @@ final class AyuGramPluginTranslator {
             return
         }
         self.lock.lock()
-        let payload = DiskPayload(plugins: self.memoryCache, strings: self.stringCache)
+        let payload = DiskPayload(strings: self.stringCache)
         self.lock.unlock()
         self.ioQueue.async {
             if let data = try? JSONEncoder().encode(payload) {
@@ -205,117 +194,6 @@ final class AyuGramPluginTranslator {
                 }
             }
         }).resume()
-    }
-
-    func cachedPlugin(slug: String, version: String, locale: String) -> AyuGramTranslatedPlugin? {
-        let lang = self.normalizeLanguage(locale)
-        let key = slug + "|" + version + "|" + lang
-        self.lock.lock()
-        let hit = self.memoryCache[key]
-        self.lock.unlock()
-        return hit
-    }
-
-    func translatePlugin(_ plugin: AyuGramMarketPlugin, locale: String, includeDetails: Bool, completion: @escaping (AyuGramTranslatedPlugin?) -> Void) {
-        guard Self.enabled else {
-            completion(nil)
-            return
-        }
-        let lang = self.normalizeLanguage(locale)
-        let key = plugin.slug + "|" + plugin.version + "|" + lang
-        self.lock.lock()
-        if let cached = self.memoryCache[key] {
-            let needsMore = includeDetails && ((!plugin.about.isEmpty && cached.about.isEmpty) || (!plugin.changelog.isEmpty && cached.changelog.isEmpty))
-            if !needsMore {
-                self.lock.unlock()
-                completion(cached)
-                return
-            }
-        }
-        if self.pendingPlugins[key] != nil {
-            self.pendingPlugins[key]?.append(completion)
-            self.lock.unlock()
-            return
-        }
-        self.pendingPlugins[key] = [completion]
-        self.lock.unlock()
-
-        let sample = [plugin.description, plugin.about, plugin.name].first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? ""
-        if let detected = self.detectLanguage(sample), detected == lang {
-            self.finishPlugin(key: key, result: nil)
-            return
-        }
-
-        let fields: [(String, String)] = [
-            ("name", plugin.name),
-            ("desc", plugin.description),
-            ("about", includeDetails ? plugin.about : ""),
-            ("changelog", includeDetails ? plugin.changelog : "")
-        ]
-        var results: [String: String] = [:]
-        let group = DispatchGroup()
-        let resultsLock = NSLock()
-        var translatedAny = false
-
-        for (field, value) in fields {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty {
-                resultsLock.lock()
-                results[field] = ""
-                resultsLock.unlock()
-                continue
-            }
-            if let detected = self.detectLanguage(trimmed), detected == lang {
-                resultsLock.lock()
-                results[field] = trimmed
-                resultsLock.unlock()
-                continue
-            }
-            group.enter()
-            self.translateText(trimmed, to: lang, rateLimitKey: nil, completion: { translated, _ in
-                resultsLock.lock()
-                if let translated, translated != trimmed {
-                    results[field] = translated
-                    translatedAny = true
-                } else {
-                    results[field] = trimmed
-                }
-                resultsLock.unlock()
-                group.leave()
-            })
-        }
-
-        group.notify(queue: .main, execute: { [weak self] in
-            guard let self else {
-                return
-            }
-            if !translatedAny {
-                self.finishPlugin(key: key, result: nil)
-                return
-            }
-            let packed = AyuGramTranslatedPlugin(
-                name: results["name"] ?? plugin.name,
-                description: results["desc"] ?? plugin.description,
-                about: results["about"] ?? plugin.about,
-                changelog: results["changelog"] ?? plugin.changelog
-            )
-            self.lock.lock()
-            self.memoryCache[key] = packed
-            self.lock.unlock()
-            self.saveDiskCache()
-            self.finishPlugin(key: key, result: packed)
-        })
-    }
-
-    private func finishPlugin(key: String, result: AyuGramTranslatedPlugin?) {
-        self.lock.lock()
-        let callbacks = self.pendingPlugins.removeValue(forKey: key) ?? []
-        self.lock.unlock()
-        DispatchQueue.main.async {
-            for callback in callbacks {
-                callback(result)
-            }
-        }
     }
 
     func translateUIString(_ text: String, locale: String, completion: @escaping (String) -> Void) {

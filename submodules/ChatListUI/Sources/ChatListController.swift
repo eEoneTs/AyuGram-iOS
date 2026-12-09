@@ -4148,6 +4148,22 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 AyuGramSettings.shared.setGhostMode(!ghost)
                 c?.setItems(.single(ContextController.Items(id: AnyHashable("ayuGhost"), content: .list(makeItems()))), minHeight: nil, animated: true)
             }, accessibilityIsSelected: ghost)))
+            let insuEnabled = InsuVPNManager.shared.isEnabled
+            let insuText: String
+            switch InsuVPNManager.shared.state {
+            case .connected:
+                insuText = "InsuVPN"
+            case .pausedSystemVPN:
+                insuText = "InsuVPN (пауза: VPN)"
+            case .connecting:
+                insuText = "InsuVPN (подключение...)"
+            case .off, .error:
+                insuText = insuEnabled ? "InsuVPN (ошибка)" : "InsuVPN"
+            }
+            items.append(.action(ContextMenuActionItem(text: insuText, icon: checkIcon(insuEnabled), iconPosition: .left, action: { c, _ in
+                InsuVPNManager.shared.toggle()
+                c?.setItems(.single(ContextController.Items(id: AnyHashable("ayuGhost"), content: .list(makeItems()))), minHeight: nil, animated: true)
+            }, accessibilityIsSelected: insuEnabled)))
             items.append(.separator)
             let options: [(String, Bool, WritableKeyPath<AyuGramPrivacySettings, Bool>)] = [
                 ("Ayu.HideRead", settings.suppressRead, \.antiRead),

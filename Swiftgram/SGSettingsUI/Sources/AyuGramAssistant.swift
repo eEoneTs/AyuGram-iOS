@@ -76,7 +76,6 @@ struct AyuGramAssistantProvider {
     let needsKey: Bool
 
     static let all: [AyuGramAssistantProvider] = [
-        AyuGramAssistantProvider(id: "ayugram", title: "AyuGram", endpoint: AyuGramPushRelay.baseURL + "/ai", model: "llama-3.3-70b", keyHint: "", needsKey: false),
         AyuGramAssistantProvider(id: "pollinations", title: "Pollinations", endpoint: "https://text.pollinations.ai/openai", model: "openai", keyHint: "", needsKey: false),
         AyuGramAssistantProvider(id: "groq", title: "Groq", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", keyHint: "gsk_...", needsKey: true),
         AyuGramAssistantProvider(id: "gemini", title: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-flash-latest", keyHint: "AIza...", needsKey: true),
@@ -343,26 +342,7 @@ final class AyuGramAssistantGuide {
     }
 
     func refresh() {
-        let last = UserDefaults.standard.double(forKey: self.timeKey)
-        guard !self.loading, Date().timeIntervalSince1970 - last > 3.0 * 3600.0 || self.text.isEmpty || !self.text.contains("Deep links:"), let url = URL(string: AyuGramPushRelay.baseURL + "/ai/guide") else {
-            return
-        }
-        self.loading = true
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20.0)
-        request.httpMethod = "GET"
-        ayuGramAISession.dataTask(with: request, completionHandler: { [weak self] data, response, _ in
-            DispatchQueue.main.async {
-                guard let self else {
-                    return
-                }
-                self.loading = false
-                guard (response as? HTTPURLResponse)?.statusCode == 200, let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let text = object["text"] as? String, !text.isEmpty else {
-                    return
-                }
-                UserDefaults.standard.set(String(text.prefix(60000)), forKey: self.textKey)
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: self.timeKey)
-            }
-        }).resume()
+        return
     }
 
     func relevant(_ question: String) -> Bool {
@@ -855,46 +835,7 @@ func ayuGramAssistantGenerateImage(prompt: String, imagePayload: String?, locale
         })
         return
     }
-    ayuGramAssistantGenerateImageRelay(prompt: prompt, imagePayload: imagePayload, locale: locale, completion: completion)
-}
-
-private func ayuGramAssistantGenerateImageRelay(prompt: String, imagePayload: String?, locale: String, completion: @escaping (UIImage?, String?, String?, Int?) -> Void) {
-    guard let url = URL(string: AyuGramPushRelay.baseURL + "/ai/image") else {
-        completion(nil, nil, i18n("Ayu.AIError", locale), nil)
-        return
-    }
-    var body: [String: Any] = ["prompt": prompt]
-    if let imagePayload {
-        body["image"] = imagePayload
-    }
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.timeoutInterval = 120.0
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    ayuGramAISession.dataTask(with: request, completionHandler: { data, response, error in
-        var image: UIImage?
-        var text: String?
-        var tokens: Int?
-        if let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let usage = object["usage"] as? [String: Any], let total = (usage["total_tokens"] as? NSNumber)?.intValue, total > 0 {
-                tokens = total
-            }
-            if let address = object["image"] as? String, let comma = address.firstIndex(of: ","), let decoded = Data(base64Encoded: String(address[address.index(after: comma)...])) {
-                image = UIImage(data: decoded)
-            }
-            if image != nil, let model = object["model"] as? String {
-                ayuGramNoteServedModel(model)
-            }
-            if let value = object["text"] as? String, !value.isEmpty {
-                text = value
-            }
-        }
-        let failure = image == nil ? ayuGramAssistantFailure(data: data, response: response, error: error, locale: locale) : nil
-        DispatchQueue.main.async {
-            completion(image, text.map(ayuGramRemoveEmoji), failure, tokens)
-        }
-    }).resume()
+    completion(nil, nil, i18n("Ayu.AIError", locale), nil)
 }
 
 private func ayuGramAssistantTranscribe(file: URL, locale: String, completion: @escaping (String?, String?) -> Void) {
@@ -915,15 +856,8 @@ private func ayuGramAssistantTranscribe(file: URL, locale: String, completion: @
         request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer " + config.key, forHTTPHeaderField: "Authorization")
         request.httpBody = form
-    } else if !AyuGramAssistantPreferences.serverHelp && config.provider.needsKey && !config.key.isEmpty {
-        completion(nil, i18n("Ayu.AIServerHelpOffVoice", locale))
-        return
-    } else if let url = URL(string: AyuGramPushRelay.baseURL + "/ai/transcribe") {
-        request = URLRequest(url: url)
-        request.setValue("audio/m4a", forHTTPHeaderField: "Content-Type")
-        request.httpBody = audio
     } else {
-        completion(nil, i18n("Ayu.AIError", locale))
+        completion(nil, i18n("Ayu.AIServerHelpOffVoice", locale))
         return
     }
     request.httpMethod = "POST"

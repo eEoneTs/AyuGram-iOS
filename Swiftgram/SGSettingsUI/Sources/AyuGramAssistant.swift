@@ -831,7 +831,9 @@ func ayuGramAssistantGenerateImage(prompt: String, imagePayload: String?, locale
                 }
                 return
             }
-            ayuGramAssistantGenerateImageRelay(prompt: prompt, imagePayload: imagePayload, locale: locale, completion: completion)
+            DispatchQueue.main.async {
+                completion(nil, nil, i18n("Ayu.AIError", locale), nil)
+            }
         })
         return
     }

@@ -158,7 +158,7 @@ private enum AyuScreenEntry: ItemListNodeEntry {
                 arguments.toggle(key, value)
             })
         case let .link(_, _, link, symbol, tint, title, label):
-            let icon = (link == .channel ? ayuGramRowImage("AyuUpdatesChannel") : nil) ?? ayuGramRowIcon(symbol, color: tint.color)
+            let icon = ayuGramRowIcon(symbol, color: tint.color)
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: icon, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.open(link)
             })
@@ -852,12 +852,10 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("copilot", .chatCopilot, "Ayu.CopilotToggle", false),
     ("stylelearning", .styleLearning, "Ayu.AIStyleLearn", false),
     ("localpremium", .premium, "Ayu.LocalPremium", false),
-    ("anonymousstats", .anonymousStats, "Ayu.AnonymousStats", false),
     ("cap60", .cap60, "Ayu.Power.Cap60", false),
     ("thermaladaptive", .thermalAdaptive, "Ayu.Power.Thermal", false),
     ("backgroundpause", .backgroundPause, "Ayu.Power.BackgroundPause", false),
     ("heatguard", .heatGuard, "Ayu.Power.HeatGuard", false),
-    ("checklinks", .checkLinks, "Ayu.Guard.CheckLinks", false),
     ("scriptguard", .scriptGuard, "Ayu.Guard.Script", false),
     ("sessionguard", .sessionGuard, "Ayu.Guard.Session", false),
     ("profilev2", .profileV2, "Ayu.ProfileV2", false),

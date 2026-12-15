@@ -18,6 +18,7 @@ import ChatMessageItemCommon
 import MessageInlineBlockBackgroundView
 import CheckNode
 import EmojiTextAttachmentView
+import SGSimpleSettings
 import ShimmerEffect
 
 public enum ChatMessageReplyInfoType {
@@ -259,8 +260,10 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 break
             }
             
-            if arguments.isSummarized {
+            if arguments.isSummarized || AyuGramSettings.shared.extra.useThemeReplyColor {
                 authorNameColor = nil
+                dashSecondaryColor = nil
+                dashTertiaryColor = nil
             }
             
             switch arguments.type {

@@ -73,7 +73,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, deletedRedCross, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case assistantBubble, disableLiquidGlass, androidInterface, chatCopilot, styleLearning, aiChatCommand, aiSignature
-    case scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
+    case scriptGuard, sessionGuard, cap60, aiServerHelp, legacyLayout, profileV2, chatListV2, useThemeReplyColor, legacyPlayer, lyricsRomanization, appleMusic, musicLinkCards, musicIsland, thermalAdaptive, backgroundPause, heatGuard
 }
 
 private enum AyuScreenLink: Equatable {
@@ -327,6 +327,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.toggle(id: 635, section: .client, key: .legacyLayout, symbol: "list.bullet.rectangle.fill", tint: .gray, title: s("Ayu.LegacyLayout"), subtitle: s("Ayu.LegacyLayoutInfo") + (AyuGramLegacySettingsLayout.isEnabledOnNextLaunch != AyuGramLegacySettingsLayout.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: AyuGramLegacySettingsLayout.isEnabledOnNextLaunch, enabled: true))
     entries.append(.toggle(id: 636, section: .client, key: .profileV2, symbol: "person.crop.rectangle.fill", tint: .blue, title: s("Ayu.ProfileV2"), subtitle: s("Ayu.ProfileV2Info"), value: extra.profileV2, enabled: true))
     entries.append(.toggle(id: 637, section: .client, key: .chatListV2, symbol: "bubble.left.and.text.bubble.right.fill", tint: .indigo, title: s("Ayu.ChatListV2"), subtitle: s("Ayu.ChatListV2Info") + (extra.chatListV2 != AyuGramSettings.chatListV2AtLaunch ? "\n" + s("Ayu.RestartPending") : ""), value: extra.chatListV2, enabled: true))
+    entries.append(.toggle(id: 634, section: .client, key: .useThemeReplyColor, symbol: "paintbrush.pointed.fill", tint: .gray, title: "Цвет темы в ответах", subtitle: "Использовать акцент вашей темы для входящих ответов вместо цвета профиля собеседника", value: extra.useThemeReplyColor, enabled: true))
     if AyuSpotify.shared.isAvailable {
         entries.append(.link(id: 639, section: .client, link: .spotify, symbol: "dot.radiowaves.left.and.right", tint: .green, title: s("Ayu.Spotify.Title"), label: ayuGramSpotifyStatusText(locale: data.strings.baseLanguageCode)))
         entries.append(.toggle(id: 642, section: .client, key: .appleMusic, symbol: "music.note.list", tint: .red, title: s("Ayu.AppleMusic"), subtitle: s(AyuSpotify.shared.isAppleMusicDenied ? "Ayu.AppleMusicDenied" : "Ayu.AppleMusicInfo"), value: AyuSpotify.shared.isAppleMusicEnabled && !AyuSpotify.shared.isAppleMusicDenied, enabled: true))
@@ -432,6 +433,8 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
         settings.updateExtra { $0.musicIsland = value }
     case .appleMusic:
         AyuSpotify.shared.isAppleMusicEnabled = value
+    case .useThemeReplyColor:
+        settings.updateExtra { $0.useThemeReplyColor = value }
     case .chatListV2:
         settings.updateExtra { $0.chatListV2 = value }
         let data = context.sharedContext.currentPresentationData.with { $0 }

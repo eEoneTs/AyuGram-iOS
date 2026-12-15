@@ -43,6 +43,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     public static let tabVisibilityDidChange = Notification.Name("InsuMusic.tabVisibilityDidChange")
 
     private static let baseURL = "https://music.insuteam.xyz"
+    private static let apiKey = "__INSU_MUSIC_KEY__"
     private static let savedDefaultsKey = "insumusic.savedTracks"
 
     private let imageCache = NSCache<NSString, UIImage>()
@@ -97,6 +98,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 15.0
+        request.setValue(Self.apiKey, forHTTPHeaderField: "X-Music-Key")
 
         URLSession.shared.dataTask(with: request) { data, response, error in
             if let error {
@@ -162,7 +164,10 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
         self.cleanupObservers()
 
-        let item = AVPlayerItem(url: url)
+        let asset = AVURLAsset(url: url, options: [
+            "AVURLAssetHTTPHeaderFieldsKey": ["X-Music-Key": Self.apiKey]
+        ])
+        let item = AVPlayerItem(asset: asset)
         if self.player == nil {
             self.player = AVPlayer(playerItem: item)
         } else {

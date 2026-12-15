@@ -136,6 +136,17 @@ jobs:
             bazel-${{ github.ref_name }}-
             bazel-
 
+      - name: Inject InsuMusic key
+        env:
+          INSU_MUSIC_KEY: ${{ secrets.INSU_MUSIC_KEY }}
+        run: |
+          python -c '
+          import os
+          p = "Swiftgram/AyuSpotify/Sources/InsuMusicEngine.swift"
+          s = open(p).read().replace("__INSU_MUSIC_KEY__", os.environ["INSU_MUSIC_KEY"])
+          open(p, "w").write(s)
+          '
+
       - name: Check and build
         env:
           AYUGRAM_BAZEL_CACHE: /Users/runner/telegram-bazel-cache

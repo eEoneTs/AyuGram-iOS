@@ -37,6 +37,8 @@ public final class InsuVPNManager {
     private weak var sharedContext: SharedAccountContext?
     private var activePort: Int?
     private var isSystemVPNActive = false
+    private var isAppInBackground = false
+    private var lifecycleObserversRegistered = false
     private var isRefreshing = false
 
     public private(set) var state: InsuVPNState = .off {
@@ -153,8 +155,34 @@ public final class InsuVPNManager {
         self.queue.async {
             self.sharedContext = sharedContext
             self.startPathMonitorIfNeeded()
+            self.registerLifecycleObserversIfNeeded()
             self.isSystemVPNActive = Self.detectSystemVPN()
             self.applyStateOnQueue()
+        }
+    }
+
+    private func registerLifecycleObserversIfNeeded() {
+        guard !self.lifecycleObserversRegistered else {
+            return
+        }
+        self.lifecycleObserversRegistered = true
+        DispatchQueue.main.async {
+            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.queue.async {
+                    self?.isAppInBackground = true
+                    if self?.isEnabled == true && InsuVPNLibXrayBridge.isRunning() {
+                        InsuVPNLibXrayBridge.stopXray()
+                        self?.activePort = nil
+                    }
+                }
+            }
+            NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.queue.async {
+                    self?.isAppInBackground = false
+                    self?.isSystemVPNActive = Self.detectSystemVPN()
+                    self?.applyStateOnQueue()
+                }
+            }
         }
     }
 
@@ -222,6 +250,10 @@ public final class InsuVPNManager {
         if self.autoPauseOnSystemVPN && self.isSystemVPNActive {
             self.stopCoreAndClearProxy()
             self.state = .pausedSystemVPN
+            return
+        }
+
+        if self.isAppInBackground {
             return
         }
 

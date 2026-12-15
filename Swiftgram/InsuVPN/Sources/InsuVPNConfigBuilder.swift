@@ -238,8 +238,8 @@ enum InsuVPNConfigBuilder {
             "observatory": [
                 "subjectSelector": subjectSelectors,
                 "probeURL": "https://www.gstatic.com/generate_204",
-                "probeInterval": "30s",
-                "enableConcurrency": true
+                "probeInterval": "90s",
+                "enableConcurrency": false
             ],
             "routing": [
                 "domainStrategy": "AsIs",

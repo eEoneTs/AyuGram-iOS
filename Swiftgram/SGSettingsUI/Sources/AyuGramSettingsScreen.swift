@@ -77,7 +77,7 @@ private enum AyuScreenToggle: Equatable {
 }
 
 private enum AyuScreenLink: Equatable {
-    case history, appearance, effects, update, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, insuvpn, video, deepLinks, hiddenChats
+    case history, appearance, effects, update, importChat, silentSending, sessionLog, searchEngine, assistant, aiProvider, aiKey, aiModel, aiLanguage, aiPersona, aiStyle, aiChatPrefix, aiTypingSpeed, larpStars, larpTon, plugins, insuvpn, barkPush, video, deepLinks, hiddenChats
     case page(AyuScreenPage)
     case spotify
     case sensitiveContent
@@ -352,6 +352,8 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     entries.append(.link(id: 696, section: .security, link: .hiddenChats, symbol: "eye.slash.fill", tint: .gray, title: s("Ayu.Hidden.Title"), label: ""))
 
     entries.append(.header(id: 700, section: .support, text: s("Ayu.SupportSection")))
+    let barkEnabled = !(AyuGramPushRelay.barkKey ?? "").isEmpty
+    entries.append(.link(id: 725, section: .support, link: .barkPush, symbol: "bell.badge.fill", tint: .red, title: "Пуши (Bark)", label: barkEnabled ? "Вкл" : "Выкл"))
     entries.append(.link(id: 730, section: .support, link: .sessionLog, symbol: "doc.text.fill", tint: .gray, title: s("Ayu.SessionLog"), label: ""))
     entries.append(.link(id: 735, section: .support, link: .deepLinks, symbol: "link.circle.fill", tint: .teal, title: s("Ayu.DeepLink.Title"), label: ""))
     return entries
@@ -566,6 +568,8 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
         push(ayuGramPluginsController(context: context))
     case .insuvpn:
         push(ayuGramInsuVPNController(context: context))
+    case .barkPush:
+        ayuGramSetUpBark(context: context, present: present)
     case .larpStars:
         let data = context.sharedContext.currentPresentationData.with { $0 }
         present(promptController(context: context, text: i18n("Ayu.LarpStarsInfo", data.strings.baseLanguageCode), value: AyuGramLarpBalance.stars.map { "\($0)" } ?? "", placeholder: "1000000", characterLimit: 15, apply: { value in

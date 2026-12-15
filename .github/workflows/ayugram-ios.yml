@@ -147,6 +147,29 @@ jobs:
           AYUGRAM_CONFIGURATION: ${{ inputs.configuration }}
         run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
 
+      - name: Strip unused extensions from IPA (keep Share only)
+        if: ${{ success() }}
+        run: |
+          set -euo pipefail
+          for ipa in artifacts/*.ipa; do
+            [[ -f "$ipa" ]] || continue
+            tmp_dir="$(mktemp -d)"
+            unzip -q "$ipa" -d "$tmp_dir"
+            for plugins_dir in "$tmp_dir"/Payload/*.app/PlugIns; do
+              [[ -d "$plugins_dir" ]] || continue
+              for ext in "$plugins_dir"/*.appex; do
+                [[ -e "$ext" ]] || continue
+                if [[ "$(basename "$ext")" != "Share.appex" ]]; then
+                  echo "Removing extension: $(basename "$ext")"
+                  rm -rf "$ext"
+                fi
+              done
+            done
+            rm -f "$ipa"
+            (cd "$tmp_dir" && zip -qr "$GITHUB_WORKSPACE/$ipa" Payload)
+            rm -rf "$tmp_dir"
+          done
+
       # Both variants share one cache; Standard saves it, even after a failed build, so the next run reuses every target that compiled.
       - name: Save Bazel cache
         if: ${{ always() && matrix.variant == 'standard' }}

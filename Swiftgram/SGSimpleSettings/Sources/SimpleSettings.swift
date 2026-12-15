@@ -58,6 +58,7 @@ public class SGSimpleSettings {
             { let _ = self.tabBarSearchEnabled },
             { let _ = self.allChatsHidden },
             { let _ = self.hideTabBar },
+            { let _ = self.showMusicTab },
             { let _ = self.bottomTabStyle },
             { let _ = self.compactChatList },
             { let _ = self.chatListLines },
@@ -137,6 +138,7 @@ public class SGSimpleSettings {
         case stickerTimestamp
         case hideRecordingButton
         case hideTabBar
+        case showMusicTab
         case showDC
         case showCreationDate
         case showRegDate
@@ -298,6 +300,7 @@ public class SGSimpleSettings {
         Keys.stickerTimestamp.rawValue: true,
         Keys.hideRecordingButton.rawValue: false,
         Keys.hideTabBar.rawValue: false,
+        Keys.showMusicTab.rawValue: true,
         Keys.showDC.rawValue: false,
         Keys.showCreationDate.rawValue: true,
         Keys.showRegDate.rawValue: true,
@@ -485,6 +488,9 @@ public class SGSimpleSettings {
     
     @UserDefault(key: Keys.hideTabBar.rawValue)
     public var hideTabBar: Bool
+
+    @UserDefault(key: Keys.showMusicTab.rawValue)
+    public var showMusicTab: Bool
 
     @UserDefault(key: Keys.showProfileId.rawValue)
     public var showProfileId: Bool

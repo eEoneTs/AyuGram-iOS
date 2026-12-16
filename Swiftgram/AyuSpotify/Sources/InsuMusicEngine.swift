@@ -97,7 +97,18 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
             DispatchQueue.main.async { completion([], nil) }
             return
         }
+        self.fetchTracks(from: url, completion: completion)
+    }
 
+    public func fetchCharts(completion: @escaping ([InsuMusicTrack], String?) -> Void) {
+        guard let url = URL(string: "\(Self.baseURL)/charts?limit=30") else {
+            DispatchQueue.main.async { completion([], nil) }
+            return
+        }
+        self.fetchTracks(from: url, completion: completion)
+    }
+
+    private func fetchTracks(from url: URL, completion: @escaping ([InsuMusicTrack], String?) -> Void) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15.0
         request.setValue(Self.apiKey, forHTTPHeaderField: "X-Music-Key")
@@ -150,6 +161,14 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     public func play(track: InsuMusicTrack, queue: [InsuMusicTrack]) {
         self.queue = queue.isEmpty ? [track] : queue
         self.currentIndex = self.queue.firstIndex(where: { $0.id == track.id }) ?? 0
+        self.startCurrentTrack()
+    }
+
+    public func playAtQueueIndex(_ index: Int) {
+        guard index >= 0, index < self.queue.count else {
+            return
+        }
+        self.currentIndex = index
         self.startCurrentTrack()
     }
 
@@ -308,8 +327,19 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         return max(1000, track.duration * 1000)
     }
 
-    private func isTrackSaved(_ trackId: String) -> Bool {
+    public func isTrackSaved(_ trackId: String) -> Bool {
         return self.savedTracks.contains(where: { $0.id == trackId })
+    }
+
+    public func toggleSaved(track: InsuMusicTrack) {
+        var list = self.savedTracks
+        if let idx = list.firstIndex(where: { $0.id == track.id }) {
+            list.remove(at: idx)
+        } else {
+            list.insert(track, at: 0)
+        }
+        self.savedTracks = list
+        self.publishPlayerState()
     }
 
     private func publishPlayerState() {

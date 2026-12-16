@@ -806,13 +806,19 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
     }
 
+    private var isInsuMusicActive: Bool {
+        return self.spotifyState?.track.uri.hasPrefix("insumusic:") == true || InsuMusicEngine.shared.currentTrack != nil
+    }
+
     private func applySourceAppearance() {
         let isSpotify = self.source == .spotify
         self.reversePill.isHidden = isSpotify
         self.scrubber.isLossless = false
         if isSpotify {
-            self.queueTitleLabel.text = self.spotifyState.flatMap { $0.contextTitle.isEmpty ? nil : $0.contextTitle } ?? "Spotify"
-            self.queueEmptyLabel.text = i18n("Ayu.Spotify.QueueUnavailable", self.locale)
+            let isInsu = self.isInsuMusicActive
+            self.contextCaptionLabel.text = isInsu ? "INSUMUSIC" : i18n("Ayu.Spotify.PlayingFrom", self.locale).uppercased()
+            self.queueTitleLabel.text = self.spotifyState.flatMap { $0.contextTitle.isEmpty ? nil : $0.contextTitle } ?? (isInsu ? "InsuMusic" : "Spotify")
+            self.queueEmptyLabel.text = isInsu ? "Очередь доступна во вкладке «Музыка»" : i18n("Ayu.Spotify.QueueUnavailable", self.locale)
             self.queueEmptyLabel.numberOfLines = 0
             self.queueEmptyLabel.isHidden = false
         } else {
@@ -869,9 +875,10 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
                 self.artworkGeneration += 1
                 self.hasSpotifyArtwork = false
                 self.setArtwork(nil, animated: true)
-                self.titleLabel.text = "Spotify"
+                let fallback = self.isInsuMusicActive ? "InsuMusic" : "Spotify"
+                self.titleLabel.text = fallback
                 self.artistButton.setTitle("", for: .normal)
-                self.headerTitleLabel.text = "Spotify"
+                self.headerTitleLabel.text = fallback
                 self.headerArtistLabel.text = ""
                 self.explicitBadge.isHidden = true
                 self.headerExplicitBadge.isHidden = true
@@ -890,7 +897,19 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let hadStatus = self.currentStatus != nil
         let expected = self.currentPosition()
         let trackChanged = self.currentTrack?.spotifyURI != state.track.uri
-        self.currentStatus = MediaPlayerStatus(generationTimestamp: state.receivedAt, duration: duration, dimensions: CGSize(), timestamp: position, baseRate: max(0.1, state.playbackSpeed), seekId: 0, status: state.isPaused ? .paused : .playing, soundEnabled: true)
+        let playbackStatus: MediaPlayerPlaybackStatus
+        let effectiveRate: Double
+        if state.isPaused {
+            playbackStatus = .paused
+            effectiveRate = 0.0
+        } else if state.playbackSpeed <= 0.01 {
+            playbackStatus = .buffering(initial: false, whilePlaying: true, progress: 0.0, display: true)
+            effectiveRate = 0.0
+        } else {
+            playbackStatus = .playing
+            effectiveRate = state.playbackSpeed
+        }
+        self.currentStatus = MediaPlayerStatus(generationTimestamp: state.receivedAt, duration: duration, dimensions: CGSize(), timestamp: position, baseRate: effectiveRate, seekId: 0, status: playbackStatus, soundEnabled: true)
         if trackChanged {
             self.applySpotifyTrack(state, animated: self.currentTrack != nil)
         } else if let track = self.currentTrack, track.isSpotifySaved != state.track.isSaved {
@@ -917,10 +936,12 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         }
         self.forwardButton.imageView.alpha = state.canSkipNext ? 1.0 : 0.4
         self.backwardButton.imageView.alpha = state.canSkipPrevious || state.canSeek ? 1.0 : 0.4
+        let isInsu = state.track.uri.hasPrefix("insumusic:")
+        self.contextCaptionLabel.text = isInsu ? "INSUMUSIC" : i18n("Ayu.Spotify.PlayingFrom", self.locale).uppercased()
         let contextTitle = state.contextTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let contextChanged = (self.contextTitleLabel.text ?? "") != contextTitle
         self.contextTitleLabel.text = contextTitle
-        self.queueTitleLabel.text = contextTitle.isEmpty ? "Spotify" : contextTitle
+        self.queueTitleLabel.text = contextTitle.isEmpty ? (isInsu ? "InsuMusic" : "Spotify") : contextTitle
         let panelChanged = self.updateSpotifyPanel()
         if contextChanged || panelChanged {
             self.layoutViews(animated: hadStatus)

@@ -14,8 +14,10 @@ private final class InsuMusicTrackCell: UITableViewCell {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let durationLabel = UILabel()
+    private let saveButton = UIButton(type: .system)
     private let playingIcon = UIImageView()
     var currentTrackId: String?
+    var onToggleSave: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -40,9 +42,12 @@ private final class InsuMusicTrackCell: UITableViewCell {
         self.subtitleLabel.numberOfLines = 1
         self.subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        self.durationLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
+        self.durationLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .regular)
         self.durationLabel.textAlignment = .right
         self.durationLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        self.saveButton.addTarget(self, action: #selector(self.saveTapped), for: .touchUpInside)
+        self.saveButton.translatesAutoresizingMaskIntoConstraints = false
 
         self.playingIcon.image = UIImage(systemName: "speaker.wave.2.fill")
         self.playingIcon.contentMode = .scaleAspectFit
@@ -52,6 +57,7 @@ private final class InsuMusicTrackCell: UITableViewCell {
         self.contentView.addSubview(self.titleLabel)
         self.contentView.addSubview(self.subtitleLabel)
         self.contentView.addSubview(self.durationLabel)
+        self.contentView.addSubview(self.saveButton)
         self.contentView.addSubview(self.playingIcon)
 
         NSLayoutConstraint.activate([
@@ -62,24 +68,33 @@ private final class InsuMusicTrackCell: UITableViewCell {
 
             self.titleLabel.leadingAnchor.constraint(equalTo: self.coverView.trailingAnchor, constant: 12.0),
             self.titleLabel.topAnchor.constraint(equalTo: self.coverView.topAnchor, constant: 3.0),
-            self.titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.playingIcon.leadingAnchor, constant: -8.0),
+            self.titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.playingIcon.leadingAnchor, constant: -6.0),
 
             self.subtitleLabel.leadingAnchor.constraint(equalTo: self.titleLabel.leadingAnchor),
             self.subtitleLabel.bottomAnchor.constraint(equalTo: self.coverView.bottomAnchor, constant: -3.0),
             self.subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.durationLabel.leadingAnchor, constant: -8.0),
 
-            self.durationLabel.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -16.0),
+            self.saveButton.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -12.0),
+            self.saveButton.centerYAnchor.constraint(equalTo: self.contentView.centerYAnchor),
+            self.saveButton.widthAnchor.constraint(equalToConstant: 32.0),
+            self.saveButton.heightAnchor.constraint(equalToConstant: 32.0),
+
+            self.durationLabel.trailingAnchor.constraint(equalTo: self.saveButton.leadingAnchor, constant: -4.0),
             self.durationLabel.centerYAnchor.constraint(equalTo: self.subtitleLabel.centerYAnchor),
             self.durationLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 36.0),
 
-            self.playingIcon.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -16.0),
+            self.playingIcon.trailingAnchor.constraint(equalTo: self.saveButton.leadingAnchor, constant: -6.0),
             self.playingIcon.centerYAnchor.constraint(equalTo: self.titleLabel.centerYAnchor),
-            self.playingIcon.widthAnchor.constraint(equalToConstant: 18.0),
-            self.playingIcon.heightAnchor.constraint(equalToConstant: 18.0)
+            self.playingIcon.widthAnchor.constraint(equalToConstant: 16.0),
+            self.playingIcon.heightAnchor.constraint(equalToConstant: 16.0)
         ])
     }
 
-    func configure(track: InsuMusicTrack, isCurrent: Bool, theme: PresentationTheme) {
+    @objc private func saveTapped() {
+        self.onToggleSave?()
+    }
+
+    func configure(track: InsuMusicTrack, isCurrent: Bool, isSaved: Bool, theme: PresentationTheme) {
         self.currentTrackId = track.id
         self.backgroundColor = theme.list.itemBlocksBackgroundColor
         self.titleLabel.text = track.title
@@ -94,6 +109,10 @@ private final class InsuMusicTrackCell: UITableViewCell {
 
         self.playingIcon.isHidden = !isCurrent
         self.playingIcon.tintColor = theme.list.itemAccentColor
+
+        let heartName = isSaved ? "heart.fill" : "heart"
+        self.saveButton.setImage(UIImage(systemName: heartName), for: .normal)
+        self.saveButton.tintColor = isSaved ? theme.list.itemAccentColor : theme.list.itemSecondaryTextColor
 
         self.coverView.backgroundColor = theme.list.mediaPlaceholderColor
         self.coverView.image = UIImage(systemName: "music.note")
@@ -110,20 +129,41 @@ private final class InsuMusicTrackCell: UITableViewCell {
 }
 
 public final class InsuMusicTabController: ViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
+    private enum SectionMode: Int {
+        case charts = 0
+        case saved = 1
+        case queue = 2
+    }
+
     private let context: AccountContext
     private var presentationData: PresentationData
     private var presentationDisposable: Disposable?
     private var stateObserver: NSObjectProtocol?
 
     private let searchBar = UISearchBar()
+    private let segmentedControl = UISegmentedControl(items: ["Чарты", "Избранное", "Очередь"])
     private let tableView = UITableView(frame: .zero, style: .plain)
+    private let refreshControl = UIRefreshControl()
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
 
+    private let miniPlayerView = UIView()
+    private let miniSeparator = UIView()
+    private let miniCoverView = UIImageView()
+    private let miniTitleLabel = UILabel()
+    private let miniArtistLabel = UILabel()
+    private let miniPlayButton = UIButton(type: .system)
+    private let miniNextButton = UIButton(type: .system)
+
+    private var currentLayout: ContainerViewLayout?
+    private var sectionMode: SectionMode = .charts
+    private var chartsTracks: [InsuMusicTrack] = []
     private var searchResults: [InsuMusicTrack] = []
+    private var isLoadingCharts = false
     private var isSearching = false
     private var searchWorkItem: DispatchWorkItem?
     private var lastQuery = ""
+    private var miniTrackId: String?
 
     public init(context: AccountContext) {
         self.context = context
@@ -146,8 +186,13 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         })
 
         self.stateObserver = NotificationCenter.default.addObserver(forName: InsuMusicEngine.stateDidChange, object: nil, queue: .main) { [weak self] _ in
-            self?.tableView.reloadData()
-            self?.updateEmptyState()
+            guard let self else { return }
+            self.tableView.reloadData()
+            self.updateEmptyState()
+            self.updateMiniPlayer()
+            if let layout = self.currentLayout {
+                self.containerLayoutUpdated(layout, transition: .immediate)
+            }
         }
     }
 
@@ -171,11 +216,16 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         self.searchBar.searchBarStyle = .minimal
         self.searchBar.returnKeyType = .search
 
+        self.segmentedControl.selectedSegmentIndex = 0
+        self.segmentedControl.addTarget(self, action: #selector(self.segmentChanged), for: .valueChanged)
+
         self.tableView.dataSource = self
         self.tableView.delegate = self
         self.tableView.rowHeight = 62.0
         self.tableView.keyboardDismissMode = .onDrag
         self.tableView.register(InsuMusicTrackCell.self, forCellReuseIdentifier: InsuMusicTrackCell.reuseId)
+        self.refreshControl.addTarget(self, action: #selector(self.refreshPulled), for: .valueChanged)
+        self.tableView.refreshControl = self.refreshControl
 
         self.statusLabel.font = UIFont.systemFont(ofSize: 15.0)
         self.statusLabel.textAlignment = .center
@@ -183,27 +233,107 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
 
         self.spinner.hidesWhenStopped = true
 
+        self.setupMiniPlayer()
+
         self.displayNode.view.addSubview(self.searchBar)
+        self.displayNode.view.addSubview(self.segmentedControl)
         self.displayNode.view.addSubview(self.tableView)
         self.displayNode.view.addSubview(self.statusLabel)
         self.displayNode.view.addSubview(self.spinner)
+        self.displayNode.view.addSubview(self.miniPlayerView)
 
         self.updateTheme()
-        self.updateEmptyState()
+        self.updateMiniPlayer()
+        self.loadCharts()
+    }
+
+    private func setupMiniPlayer() {
+        self.miniPlayerView.isHidden = true
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.openPlayerTapped))
+        self.miniPlayerView.addGestureRecognizer(tap)
+
+        self.miniCoverView.contentMode = .scaleAspectFill
+        self.miniCoverView.clipsToBounds = true
+        self.miniCoverView.layer.cornerRadius = 6.0
+        self.miniCoverView.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniTitleLabel.font = UIFont.systemFont(ofSize: 14.5, weight: .semibold)
+        self.miniTitleLabel.numberOfLines = 1
+        self.miniTitleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniArtistLabel.font = UIFont.systemFont(ofSize: 12.5, weight: .regular)
+        self.miniArtistLabel.numberOfLines = 1
+        self.miniArtistLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniPlayButton.addTarget(self, action: #selector(self.miniPlayTapped), for: .touchUpInside)
+        self.miniPlayButton.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniNextButton.setImage(UIImage(systemName: "forward.fill"), for: .normal)
+        self.miniNextButton.addTarget(self, action: #selector(self.miniNextTapped), for: .touchUpInside)
+        self.miniNextButton.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniSeparator.translatesAutoresizingMaskIntoConstraints = false
+
+        self.miniPlayerView.addSubview(self.miniSeparator)
+        self.miniPlayerView.addSubview(self.miniCoverView)
+        self.miniPlayerView.addSubview(self.miniTitleLabel)
+        self.miniPlayerView.addSubview(self.miniArtistLabel)
+        self.miniPlayerView.addSubview(self.miniPlayButton)
+        self.miniPlayerView.addSubview(self.miniNextButton)
+
+        NSLayoutConstraint.activate([
+            self.miniSeparator.topAnchor.constraint(equalTo: self.miniPlayerView.topAnchor),
+            self.miniSeparator.leadingAnchor.constraint(equalTo: self.miniPlayerView.leadingAnchor),
+            self.miniSeparator.trailingAnchor.constraint(equalTo: self.miniPlayerView.trailingAnchor),
+            self.miniSeparator.heightAnchor.constraint(equalToConstant: 0.5),
+
+            self.miniCoverView.leadingAnchor.constraint(equalTo: self.miniPlayerView.leadingAnchor, constant: 14.0),
+            self.miniCoverView.centerYAnchor.constraint(equalTo: self.miniPlayerView.centerYAnchor),
+            self.miniCoverView.widthAnchor.constraint(equalToConstant: 40.0),
+            self.miniCoverView.heightAnchor.constraint(equalToConstant: 40.0),
+
+            self.miniTitleLabel.leadingAnchor.constraint(equalTo: self.miniCoverView.trailingAnchor, constant: 10.0),
+            self.miniTitleLabel.topAnchor.constraint(equalTo: self.miniCoverView.topAnchor, constant: 2.0),
+            self.miniTitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.miniPlayButton.leadingAnchor, constant: -8.0),
+
+            self.miniArtistLabel.leadingAnchor.constraint(equalTo: self.miniTitleLabel.leadingAnchor),
+            self.miniArtistLabel.bottomAnchor.constraint(equalTo: self.miniCoverView.bottomAnchor, constant: -2.0),
+            self.miniArtistLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.miniPlayButton.leadingAnchor, constant: -8.0),
+
+            self.miniNextButton.trailingAnchor.constraint(equalTo: self.miniPlayerView.trailingAnchor, constant: -12.0),
+            self.miniNextButton.centerYAnchor.constraint(equalTo: self.miniPlayerView.centerYAnchor),
+            self.miniNextButton.widthAnchor.constraint(equalToConstant: 36.0),
+            self.miniNextButton.heightAnchor.constraint(equalToConstant: 36.0),
+
+            self.miniPlayButton.trailingAnchor.constraint(equalTo: self.miniNextButton.leadingAnchor, constant: -4.0),
+            self.miniPlayButton.centerYAnchor.constraint(equalTo: self.miniPlayerView.centerYAnchor),
+            self.miniPlayButton.widthAnchor.constraint(equalToConstant: 36.0),
+            self.miniPlayButton.heightAnchor.constraint(equalToConstant: 36.0)
+        ])
     }
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
+        self.currentLayout = layout
 
         let navLayout = self.navigationLayout(layout: layout)
         let top = navLayout.navigationFrame.maxY
         let bottom = layout.intrinsicInsets.bottom
         let width = layout.size.width
-        let searchHeight: CGFloat = 52.0
+        let searchHeight: CGFloat = 50.0
+        let showSegment = self.lastQuery.isEmpty
+        let segmentHeight: CGFloat = showSegment ? 40.0 : 0.0
+        let miniHeight: CGFloat = self.miniPlayerView.isHidden ? 0.0 : 58.0
 
         self.searchBar.frame = CGRect(x: 8.0, y: top, width: max(0.0, width - 16.0), height: searchHeight)
-        let tableTop = top + searchHeight
-        self.tableView.frame = CGRect(x: 0.0, y: tableTop, width: width, height: max(0.0, layout.size.height - tableTop - bottom))
+        self.segmentedControl.isHidden = !showSegment
+        self.segmentedControl.frame = CGRect(x: 16.0, y: top + searchHeight + 2.0, width: max(0.0, width - 32.0), height: 32.0)
+
+        let tableTop = top + searchHeight + segmentHeight
+        let tableHeight = max(0.0, layout.size.height - tableTop - bottom - miniHeight)
+        self.tableView.frame = CGRect(x: 0.0, y: tableTop, width: width, height: tableHeight)
+        self.miniPlayerView.frame = CGRect(x: 0.0, y: layout.size.height - bottom - miniHeight, width: width, height: miniHeight)
+
         self.statusLabel.frame = CGRect(x: 24.0, y: tableTop + 40.0, width: max(0.0, width - 48.0), height: 80.0)
         self.spinner.center = CGPoint(x: width / 2.0, y: tableTop + 56.0)
     }
@@ -218,30 +348,140 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
             self.tableView.separatorColor = theme.list.itemPlainSeparatorColor
             self.searchBar.barStyle = theme.overallDarkAppearance ? .black : .default
             self.searchBar.tintColor = theme.list.itemAccentColor
+            self.segmentedControl.selectedSegmentTintColor = theme.list.itemBlocksBackgroundColor
             self.statusLabel.textColor = theme.list.itemSecondaryTextColor
             self.spinner.color = theme.list.itemAccentColor
+
+            self.miniPlayerView.backgroundColor = theme.rootController.tabBar.backgroundColor
+            self.miniSeparator.backgroundColor = theme.list.itemPlainSeparatorColor
+            self.miniTitleLabel.textColor = theme.list.itemPrimaryTextColor
+            self.miniArtistLabel.textColor = theme.list.itemSecondaryTextColor
+            self.miniPlayButton.tintColor = theme.list.itemAccentColor
+            self.miniNextButton.tintColor = theme.list.itemPrimaryTextColor
+            self.miniCoverView.backgroundColor = theme.list.mediaPlaceholderColor
+
             self.tableView.reloadData()
         }
     }
 
     private var displayedTracks: [InsuMusicTrack] {
-        return self.lastQuery.isEmpty ? InsuMusicEngine.shared.savedTracks : self.searchResults
+        if !self.lastQuery.isEmpty {
+            return self.searchResults
+        }
+        switch self.sectionMode {
+        case .charts:
+            return self.chartsTracks
+        case .saved:
+            return InsuMusicEngine.shared.savedTracks
+        case .queue:
+            return InsuMusicEngine.shared.queue
+        }
+    }
+
+    private func loadCharts() {
+        guard !self.isLoadingCharts else { return }
+        self.isLoadingCharts = true
+        if self.chartsTracks.isEmpty && self.lastQuery.isEmpty && self.sectionMode == .charts {
+            self.spinner.startAnimating()
+            self.statusLabel.isHidden = true
+        }
+        InsuMusicEngine.shared.fetchCharts { [weak self] tracks, error in
+            guard let self else { return }
+            self.isLoadingCharts = false
+            self.refreshControl.endRefreshing()
+            self.spinner.stopAnimating()
+            if !tracks.isEmpty {
+                self.chartsTracks = tracks
+            }
+            self.tableView.reloadData()
+            if let error, self.chartsTracks.isEmpty && self.lastQuery.isEmpty && self.sectionMode == .charts {
+                self.statusLabel.isHidden = false
+                self.statusLabel.text = "Не удалось загрузить чарты: \(error)"
+            } else {
+                self.updateEmptyState()
+            }
+        }
     }
 
     private func updateEmptyState() {
-        if self.isSearching {
+        if self.isSearching || (self.isLoadingCharts && self.lastQuery.isEmpty && self.sectionMode == .charts && self.chartsTracks.isEmpty) {
             self.statusLabel.isHidden = true
             return
         }
         let tracks = self.displayedTracks
         if tracks.isEmpty {
             self.statusLabel.isHidden = false
-            self.statusLabel.text = self.lastQuery.isEmpty
-                ? "Введите название трека или исполнителя для поиска"
-                : "Ничего не найдено"
+            if !self.lastQuery.isEmpty {
+                self.statusLabel.text = "Ничего не найдено"
+            } else {
+                switch self.sectionMode {
+                case .charts:
+                    self.statusLabel.text = "Потяните вниз для обновления чартов"
+                case .saved:
+                    self.statusLabel.text = "Нет избранных треков.\nНажмите сердечко рядом с любым треком."
+                case .queue:
+                    self.statusLabel.text = "Очередь воспроизведения пуста"
+                }
+            }
         } else {
             self.statusLabel.isHidden = true
         }
+    }
+
+    private func updateMiniPlayer() {
+        guard self.isNodeLoaded else { return }
+        guard let track = InsuMusicEngine.shared.currentTrack else {
+            self.miniPlayerView.isHidden = true
+            self.miniTrackId = nil
+            return
+        }
+        self.miniPlayerView.isHidden = false
+        self.miniTitleLabel.text = track.title
+        self.miniArtistLabel.text = track.artist
+        let playIcon = InsuMusicEngine.shared.isPlaying ? "pause.fill" : "play.fill"
+        self.miniPlayButton.setImage(UIImage(systemName: playIcon), for: .normal)
+        self.miniNextButton.isEnabled = InsuMusicEngine.shared.queue.count > 1
+
+        if self.miniTrackId != track.id {
+            self.miniTrackId = track.id
+            self.miniCoverView.image = UIImage(systemName: "music.note")
+            let expectedId = track.id
+            InsuMusicEngine.shared.loadArtwork(urlString: track.coverUrl) { [weak self] image in
+                guard let self, self.miniTrackId == expectedId, let image else { return }
+                self.miniCoverView.image = image
+            }
+        }
+    }
+
+    @objc private func segmentChanged() {
+        self.sectionMode = SectionMode(rawValue: self.segmentedControl.selectedSegmentIndex) ?? .charts
+        self.tableView.reloadData()
+        self.updateEmptyState()
+        if self.sectionMode == .charts && self.chartsTracks.isEmpty {
+            self.loadCharts()
+        }
+    }
+
+    @objc private func refreshPulled() {
+        if self.lastQuery.isEmpty && self.sectionMode == .charts {
+            self.loadCharts()
+        } else if !self.lastQuery.isEmpty {
+            self.performSearch(query: self.lastQuery)
+        } else {
+            self.refreshControl.endRefreshing()
+        }
+    }
+
+    @objc private func miniPlayTapped() {
+        if InsuMusicEngine.shared.isPlaying {
+            InsuMusicEngine.shared.pause()
+        } else {
+            InsuMusicEngine.shared.resume()
+        }
+    }
+
+    @objc private func miniNextTapped() {
+        InsuMusicEngine.shared.skipNext()
     }
 
     @objc private func openPlayerTapped() {
@@ -264,6 +504,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
     public func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         self.searchWorkItem?.cancel()
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wasEmpty = self.lastQuery.isEmpty
         self.lastQuery = trimmed
         if trimmed.isEmpty {
             self.searchResults = []
@@ -271,7 +512,13 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
             self.spinner.stopAnimating()
             self.tableView.reloadData()
             self.updateEmptyState()
+            if !wasEmpty, let layout = self.currentLayout {
+                self.containerLayoutUpdated(layout, transition: .immediate)
+            }
             return
+        }
+        if wasEmpty, let layout = self.currentLayout {
+            self.containerLayoutUpdated(layout, transition: .immediate)
         }
         let work = DispatchWorkItem { [weak self] in
             self?.performSearch(query: trimmed)
@@ -297,6 +544,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         InsuMusicEngine.shared.search(query: query) { [weak self] tracks, error in
             guard let self, self.lastQuery == query else { return }
             self.isSearching = false
+            self.refreshControl.endRefreshing()
             self.spinner.stopAnimating()
             self.searchResults = tracks
             self.tableView.reloadData()
@@ -319,7 +567,11 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         let cell = tableView.dequeueReusableCell(withIdentifier: InsuMusicTrackCell.reuseId, for: indexPath) as! InsuMusicTrackCell
         let track = self.displayedTracks[indexPath.row]
         let isCurrent = InsuMusicEngine.shared.currentTrack?.id == track.id
-        cell.configure(track: track, isCurrent: isCurrent, theme: self.presentationData.theme)
+        let isSaved = InsuMusicEngine.shared.isTrackSaved(track.id)
+        cell.configure(track: track, isCurrent: isCurrent, isSaved: isSaved, theme: self.presentationData.theme)
+        cell.onToggleSave = {
+            InsuMusicEngine.shared.toggleSaved(track: track)
+        }
         return cell
     }
 
@@ -327,6 +579,10 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         tableView.deselectRow(at: indexPath, animated: true)
         let tracks = self.displayedTracks
         guard indexPath.row < tracks.count else { return }
-        InsuMusicEngine.shared.play(track: tracks[indexPath.row], queue: tracks)
+        if self.lastQuery.isEmpty && self.sectionMode == .queue {
+            InsuMusicEngine.shared.playAtQueueIndex(indexPath.row)
+        } else {
+            InsuMusicEngine.shared.play(track: tracks[indexPath.row], queue: tracks)
+        }
     }
 }

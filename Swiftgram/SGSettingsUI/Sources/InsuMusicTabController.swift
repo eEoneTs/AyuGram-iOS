@@ -658,7 +658,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
                 mimeType: "audio/mp4",
                 size: fileSize,
                 attributes: [
-                    .Audio(isVoice: false, duration: Int32(max(1, track.duration)), title: track.title, performer: track.artist.isEmpty ? nil : track.artist, waveform: nil),
+                    .Audio(isVoice: false, duration: max(1, track.duration), title: track.title, performer: track.artist.isEmpty ? nil : track.artist, waveform: nil),
                     .FileName(fileName: fileURL.lastPathComponent)
                 ],
                 alternativeRepresentations: []

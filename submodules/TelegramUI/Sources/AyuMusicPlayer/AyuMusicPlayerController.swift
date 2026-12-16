@@ -1308,6 +1308,14 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         var actions: [UIMenuElement] = []
         let track = self.currentTrack
         if self.source == .spotify {
+            if self.isInsuMusicActive, let insuTrack = InsuMusicEngine.shared.currentTrack {
+                actions.append(UIAction(title: "Отправить в Telegram", image: UIImage(systemName: "paperplane"), handler: { [weak self] _ in
+                    self?.shareInsuMusicTrack(insuTrack)
+                }))
+                actions.append(UIAction(title: "Загрузить на устройство", image: UIImage(systemName: "arrow.down.circle"), handler: { [weak self] _ in
+                    self?.saveInsuMusicTrackToDevice(insuTrack)
+                }))
+            }
             if self.spotifyState != nil {
                 actions.append(UIAction(title: AyuSpotify.shared.isAppleMusicActive ? i18n("Ayu.AppleMusic.Open", self.locale) : i18n("Ayu.Spotify.OpenApp", self.locale), image: UIImage(systemName: "arrow.up.forward.app"), handler: { _ in
                     AyuSpotify.shared.openSpotify()
@@ -1390,6 +1398,54 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         self.saveToFilesDisposable.set(saveMediaToFiles(context: self.context, fileReference: fileReference, present: { [weak self] controller, arguments in
             self?.present(controller, in: .window(.root), with: arguments)
         }))
+    }
+
+    private func shareInsuMusicTrack(_ track: InsuMusicTrack) {
+        self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "Подготовка трека к отправке...", timeout: 2.0, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .window(.root))
+        InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, error in
+            guard let self else { return }
+            guard let fileURL else {
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: error ?? "Не удалось загрузить трек", timeout: 3.0, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .window(.root))
+                return
+            }
+            let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? nil
+            let randomId = Int64.random(in: Int64.min ... Int64.max)
+            let resource = LocalFileReferenceMediaResource(localFilePath: fileURL.path, randomId: randomId)
+            let file = TelegramMediaFile(
+                fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId),
+                partialReference: nil,
+                resource: resource,
+                previewRepresentations: [],
+                videoThumbnails: [],
+                immediateThumbnailData: nil,
+                mimeType: "audio/mp4",
+                size: fileSize,
+                attributes: [
+                    .Audio(isVoice: false, duration: Int32(max(1, track.duration)), title: track.title, performer: track.artist.isEmpty ? nil : track.artist, waveform: nil),
+                    .FileName(fileName: fileURL.lastPathComponent)
+                ],
+                alternativeRepresentations: []
+            )
+            let controller = self.context.sharedContext.makeShareScreen(context: self.context, params: ShareControllerParams(subject: .media(.standalone(media: file), nil), externalShare: false))
+            self.present(controller, in: .window(.root))
+        }
+    }
+
+    private func saveInsuMusicTrackToDevice(_ track: InsuMusicTrack) {
+        self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "Загрузка трека...", timeout: 2.0, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .window(.root))
+        InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, error in
+            guard let self else { return }
+            guard let fileURL else {
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: error ?? "Не удалось загрузить трек", timeout: 3.0, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .window(.root))
+                return
+            }
+            let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = self.moreButton
+                popover.sourceRect = self.moreButton.bounds
+            }
+            self.view.window?.rootViewController?.present(activity, animated: true)
+        }
     }
 
     private func openLegacyPlayer() {

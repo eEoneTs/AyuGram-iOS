@@ -5,6 +5,8 @@ import Display
 import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
+import Postbox
+import TelegramCore
 import AyuSpotify
 
 private final class InsuMusicTrackCell: UITableViewCell {
@@ -583,6 +585,76 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
             InsuMusicEngine.shared.playAtQueueIndex(indexPath.row)
         } else {
             InsuMusicEngine.shared.play(track: tracks[indexPath.row], queue: tracks)
+        }
+    }
+
+    public func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        let tracks = self.displayedTracks
+        guard indexPath.row < tracks.count else { return nil }
+        let track = tracks[indexPath.row]
+        let sendAction = UIContextualAction(style: .normal, title: "Отправить") { [weak self] _, _, done in
+            self?.shareTrackInTelegram(track)
+            done(true)
+        }
+        sendAction.image = UIImage(systemName: "paperplane.fill")
+        sendAction.backgroundColor = self.presentationData.theme.list.itemAccentColor
+        return UISwipeActionsConfiguration(actions: [sendAction])
+    }
+
+    public func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        let tracks = self.displayedTracks
+        guard indexPath.row < tracks.count else { return nil }
+        let track = tracks[indexPath.row]
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            let send = UIAction(title: "Отправить в Telegram", image: UIImage(systemName: "paperplane")) { _ in
+                self?.shareTrackInTelegram(track)
+            }
+            let save = UIAction(title: "Загрузить на устройство", image: UIImage(systemName: "arrow.down.circle")) { _ in
+                self?.saveTrackToDevice(track)
+            }
+            let isSaved = InsuMusicEngine.shared.isTrackSaved(track.id)
+            let fav = UIAction(title: isSaved ? "Убрать из избранного" : "В избранное", image: UIImage(systemName: isSaved ? "heart.slash" : "heart")) { _ in
+                InsuMusicEngine.shared.toggleSaved(track: track)
+            }
+            return UIMenu(title: track.title, children: [send, save, fav])
+        }
+    }
+
+    private func shareTrackInTelegram(_ track: InsuMusicTrack) {
+        InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, _ in
+            guard let self, let fileURL else { return }
+            let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? nil
+            let randomId = Int64.random(in: Int64.min ... Int64.max)
+            let resource = LocalFileReferenceMediaResource(localFilePath: fileURL.path, randomId: randomId)
+            let file = TelegramMediaFile(
+                fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId),
+                partialReference: nil,
+                resource: resource,
+                previewRepresentations: [],
+                videoThumbnails: [],
+                immediateThumbnailData: nil,
+                mimeType: "audio/mp4",
+                size: fileSize,
+                attributes: [
+                    .Audio(isVoice: false, duration: Int32(max(1, track.duration)), title: track.title, performer: track.artist.isEmpty ? nil : track.artist, waveform: nil),
+                    .FileName(fileName: fileURL.lastPathComponent)
+                ],
+                alternativeRepresentations: []
+            )
+            let controller = self.context.sharedContext.makeShareScreen(context: self.context, params: ShareControllerParams(subject: .media(.standalone(media: file), nil), externalShare: false))
+            self.present(controller, in: .window(.root))
+        }
+    }
+
+    private func saveTrackToDevice(_ track: InsuMusicTrack) {
+        InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, _ in
+            guard let self, let fileURL else { return }
+            let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1.0, height: 1.0)
+            }
+            self.view.window?.rootViewController?.present(activity, animated: true)
         }
     }
 }

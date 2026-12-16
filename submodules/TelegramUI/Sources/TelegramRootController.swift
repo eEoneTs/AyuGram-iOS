@@ -237,6 +237,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         let musicController = InsuMusicTabController(context: self.context)
         
         var controllers: [ViewController] = []
+
+        if SGSimpleSettings.shared.showMusicTab {
+            controllers.append(musicController)
+        }
         
         let contactsController = ContactsController(context: self.context)
         contactsController.isTab = true
@@ -254,9 +258,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(newsController)
         }
         controllers.append(chatListController)
-        if SGSimpleSettings.shared.showMusicTab {
-            controllers.append(musicController)
-        }
         
         var restoreSettignsController: (ViewController & SettingsController)?
         if let sharedContext = self.context.sharedContext as? SharedAccountContextImpl {
@@ -428,6 +429,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
+        if SGSimpleSettings.shared.showMusicTab, let musicController = self.musicController {
+            controllers.append(musicController)
+        }
         if showContactsTab && !showNewsTab {
             controllers.append(self.contactsController!)
         }
@@ -438,9 +442,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(newsController)
         }
         controllers.append(self.chatListController!)
-        if SGSimpleSettings.shared.showMusicTab, let musicController = self.musicController {
-            controllers.append(musicController)
-        }
         controllers.append(self.accountSettingsController!)
 
         // A removed selected tab would otherwise fall back to index 0 (Contacts): select Chats instead.

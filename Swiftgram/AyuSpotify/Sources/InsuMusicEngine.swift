@@ -156,6 +156,50 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         }.resume()
     }
 
+    public func downloadTrackFile(track: InsuMusicTrack, completion: @escaping (URL?, String?) -> Void) {
+        guard let url = URL(string: track.streamUrl) else {
+            DispatchQueue.main.async { completion(nil, "Invalid stream URL") }
+            return
+        }
+        let rawName = track.artist.isEmpty ? track.title : "\(track.artist) - \(track.title)"
+        let invalidChars = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+        let safeBase = rawName.components(separatedBy: invalidChars).joined(separator: "_").trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = (safeBase.isEmpty ? track.id : String(safeBase.prefix(100))) + ".m4a"
+        let destURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(fileName)
+
+        if FileManager.default.fileExists(atPath: destURL.path),
+           let attrs = try? FileManager.default.attributesOfItem(atPath: destURL.path),
+           let size = attrs[.size] as? NSNumber, size.intValue > 1024 {
+            DispatchQueue.main.async { completion(destURL, nil) }
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 60.0
+        request.setValue(Self.apiKey, forHTTPHeaderField: "X-Music-Key")
+
+        URLSession.shared.downloadTask(with: request) { tempURL, response, error in
+            if let error {
+                DispatchQueue.main.async { completion(nil, error.localizedDescription) }
+                return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status >= 200 && status < 300, let tempURL else {
+                DispatchQueue.main.async { completion(nil, "HTTP \(status)") }
+                return
+            }
+            do {
+                if FileManager.default.fileExists(atPath: destURL.path) {
+                    try FileManager.default.removeItem(at: destURL)
+                }
+                try FileManager.default.moveItem(at: tempURL, to: destURL)
+                DispatchQueue.main.async { completion(destURL, nil) }
+            } catch {
+                DispatchQueue.main.async { completion(nil, error.localizedDescription) }
+            }
+        }.resume()
+    }
+
     // MARK: - Playback
 
     public func play(track: InsuMusicTrack, queue: [InsuMusicTrack]) {

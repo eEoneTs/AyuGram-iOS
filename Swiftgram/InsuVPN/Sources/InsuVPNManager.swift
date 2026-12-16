@@ -38,6 +38,7 @@ public final class InsuVPNManager {
     private var activePort: Int?
     private var isSystemVPNActive = false
     private var isAppInBackground = false
+    private var backgroundStopWorkItem: DispatchWorkItem?
     private var lifecycleObserversRegistered = false
     private var isRefreshing = false
 
@@ -169,18 +170,28 @@ public final class InsuVPNManager {
         DispatchQueue.main.async {
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.queue.async {
-                    self?.isAppInBackground = true
-                    if self?.isEnabled == true && InsuVPNLibXrayBridge.isRunning() {
+                    guard let self else { return }
+                    self.isAppInBackground = true
+                    self.backgroundStopWorkItem?.cancel()
+                    let item = DispatchWorkItem { [weak self] in
+                        guard let self, self.isAppInBackground, self.isEnabled, InsuVPNLibXrayBridge.isRunning() else {
+                            return
+                        }
                         InsuVPNLibXrayBridge.stopXray()
-                        self?.activePort = nil
+                        self.activePort = nil
                     }
+                    self.backgroundStopWorkItem = item
+                    self.queue.asyncAfter(deadline: .now() + 15.0, execute: item)
                 }
             }
             NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.queue.async {
-                    self?.isAppInBackground = false
-                    self?.isSystemVPNActive = Self.detectSystemVPN()
-                    self?.applyStateOnQueue()
+                    guard let self else { return }
+                    self.isAppInBackground = false
+                    self.backgroundStopWorkItem?.cancel()
+                    self.backgroundStopWorkItem = nil
+                    self.isSystemVPNActive = Self.detectSystemVPN()
+                    self.applyStateOnQueue()
                 }
             }
         }

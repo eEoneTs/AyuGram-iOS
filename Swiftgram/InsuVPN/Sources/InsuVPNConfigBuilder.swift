@@ -239,7 +239,7 @@ enum InsuVPNConfigBuilder {
                 "subjectSelector": subjectSelectors,
                 "probeURL": "https://www.gstatic.com/generate_204",
                 "probeInterval": "90s",
-                "enableConcurrency": false
+                "enableConcurrency": true
             ],
             "routing": [
                 "domainStrategy": "AsIs",

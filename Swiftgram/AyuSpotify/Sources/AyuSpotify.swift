@@ -452,7 +452,7 @@ public final class AyuSpotify {
         self.isActive = false
         self.pollTimer?.invalidate()
         self.pollTimer = nil
-        if self.isRemoteConnected {
+        if self.isRemoteConnected, !(self.backend is InsuMusicEngine) {
             self.isRemoteConnected = false
             self.backend?.disconnect()
         }

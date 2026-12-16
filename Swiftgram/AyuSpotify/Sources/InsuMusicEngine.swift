@@ -50,6 +50,8 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var timeControlObservation: NSKeyValueObservation?
+    private var itemStatusObservation: NSKeyValueObservation?
     private var remoteCommandsConfigured = false
 
     public private(set) var queue: [InsuMusicTrack] = []
@@ -168,6 +170,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
             "AVURLAssetHTTPHeaderFieldsKey": ["X-Music-Key": Self.apiKey]
         ])
         let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 5.0
         if self.player == nil {
             self.player = AVPlayer(playerItem: item)
         } else {
@@ -175,6 +178,24 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         }
         self.player?.play()
         self.isPlaying = true
+
+        self.timeControlObservation = self.player?.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.publishPlayerState()
+                self?.updateNowPlayingInfo()
+            }
+        }
+
+        self.itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if item.status == .failed {
+                    self.isPlaying = false
+                }
+                self.publishPlayerState()
+                self.updateNowPlayingInfo()
+            }
+        }
 
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.handleTrackEnded()
@@ -255,6 +276,10 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     }
 
     private func cleanupObservers() {
+        self.timeControlObservation?.invalidate()
+        self.timeControlObservation = nil
+        self.itemStatusObservation?.invalidate()
+        self.itemStatusObservation = nil
         if let endObserver = self.endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
@@ -303,12 +328,13 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
             isAdvertisement: false,
             isExplicit: false
         )
+        let effectiveRate: Double = (self.isPlaying && self.player?.timeControlStatus == .playing) ? 1.0 : 0.0
         let state = AyuSpotifyPlayerState(
             track: ayuTrack,
             positionMs: self.currentPositionMs(),
             receivedAt: CACurrentMediaTime(),
             isPaused: !self.isPlaying,
-            playbackSpeed: self.isPlaying ? 1.0 : 0.0,
+            playbackSpeed: effectiveRate,
             contextTitle: "InsuMusic",
             contextURI: "insumusic:search",
             isShuffling: self.isShuffling,
@@ -327,13 +353,14 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         guard let track = self.currentTrack else {
             return
         }
+        let effectiveRate = (self.isPlaying && self.player?.timeControlStatus == .playing) ? 1.0 : 0.0
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
             MPMediaItemPropertyAlbumTitle: track.album.isEmpty ? "InsuMusic" : track.album,
             MPMediaItemPropertyPlaybackDuration: Double(self.durationMs(for: track)) / 1000.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(self.currentPositionMs()) / 1000.0,
-            MPNowPlayingInfoPropertyPlaybackRate: self.isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: effectiveRate
         ]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         self.loadArtwork(urlString: track.coverUrl) { [weak self] image in

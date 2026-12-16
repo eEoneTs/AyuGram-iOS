@@ -108,6 +108,15 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         self.fetchTracks(from: url, completion: completion)
     }
 
+    public func fetchRadio(seedTrackId: String, completion: @escaping ([InsuMusicTrack], String?) -> Void) {
+        guard let encoded = seedTrackId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(Self.baseURL)/radio/\(encoded)?limit=25") else {
+            DispatchQueue.main.async { completion([], nil) }
+            return
+        }
+        self.fetchTracks(from: url, completion: completion)
+    }
+
     private func fetchTracks(from url: URL, completion: @escaping ([InsuMusicTrack], String?) -> Void) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15.0
@@ -216,6 +225,43 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         self.startCurrentTrack()
     }
 
+    public func playRadio(basedOn track: InsuMusicTrack) {
+        if self.currentTrack?.id != track.id {
+            self.play(track: track, queue: [track])
+        } else {
+            self.queue = [track]
+            self.currentIndex = 0
+            NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
+        }
+        self.fetchRadio(seedTrackId: track.id) { [weak self] tracks, _ in
+            guard let self, self.currentTrack?.id == track.id else { return }
+            let extra = tracks.filter { $0.id != track.id }
+            if !extra.isEmpty {
+                self.queue = [track] + extra
+                self.currentIndex = 0
+                self.publishPlayerState()
+                NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
+            }
+        }
+    }
+
+    public func startMyWave(completion: ((String?) -> Void)? = nil) {
+        if let seed = self.savedTracks.randomElement() {
+            self.playRadio(basedOn: seed)
+            completion?(nil)
+            return
+        }
+        self.fetchCharts { [weak self] tracks, error in
+            guard let self else { return }
+            if let seed = tracks.randomElement() {
+                self.playRadio(basedOn: seed)
+                completion?(nil)
+            } else {
+                completion?(error ?? "Не удалось запустить волну")
+            }
+        }
+    }
+
     private func startCurrentTrack() {
         guard let track = self.currentTrack, let url = URL(string: track.streamUrl) else {
             return
@@ -283,6 +329,27 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
                 self.skipNext()
             } else if self.repeatMode == .context && !self.queue.isEmpty {
                 self.currentIndex = 0
+                self.startCurrentTrack()
+            } else if let current = self.currentTrack {
+                self.extendQueueWithRadioAndAdvance(seed: current)
+            } else {
+                self.isPlaying = false
+                self.publishPlayerState()
+                self.updateNowPlayingInfo()
+                NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
+            }
+        }
+    }
+
+    private func extendQueueWithRadioAndAdvance(seed: InsuMusicTrack) {
+        self.fetchRadio(seedTrackId: seed.id) { [weak self] tracks, _ in
+            guard let self else { return }
+            let existing = Set(self.queue.map { $0.id })
+            let fresh = tracks.filter { !existing.contains($0.id) }
+            if !fresh.isEmpty {
+                let nextIdx = self.queue.count
+                self.queue.append(contentsOf: fresh)
+                self.currentIndex = nextIdx
                 self.startCurrentTrack()
             } else {
                 self.isPlaying = false

@@ -1309,6 +1309,11 @@ final class AyuMusicPlayerController: ViewController, OverlayAudioPlayerControll
         let track = self.currentTrack
         if self.source == .spotify {
             if self.isInsuMusicActive, let insuTrack = InsuMusicEngine.shared.currentTrack {
+                actions.append(UIAction(title: "Радио по треку", image: UIImage(systemName: "dot.radiowaves.left.and.right"), handler: { [weak self] _ in
+                    InsuMusicEngine.shared.playRadio(basedOn: insuTrack)
+                    guard let self else { return }
+                    self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "Очередь обновлена похожими треками", timeout: 2.0, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .window(.root))
+                }))
                 actions.append(UIAction(title: "Отправить в Telegram", image: UIImage(systemName: "paperplane"), handler: { [weak self] _ in
                     self?.shareInsuMusicTrack(insuTrack)
                 }))

@@ -177,6 +177,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         let icon = UIImage(systemName: "music.note")
         self.tabBarItem.image = icon
         self.tabBarItem.selectedImage = icon
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Моя волна", style: .plain, target: self, action: #selector(self.myWaveTapped))
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Плеер", style: .plain, target: self, action: #selector(self.openPlayerTapped))
         self.updateTheme()
 
@@ -486,6 +487,13 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         InsuMusicEngine.shared.skipNext()
     }
 
+    @objc private func myWaveTapped() {
+        self.spinner.startAnimating()
+        InsuMusicEngine.shared.startMyWave { [weak self] _ in
+            self?.spinner.stopAnimating()
+        }
+    }
+
     @objc private func openPlayerTapped() {
         if InsuMusicEngine.shared.currentTrack == nil {
             if let first = self.displayedTracks.first {
@@ -606,6 +614,9 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         guard indexPath.row < tracks.count else { return nil }
         let track = tracks[indexPath.row]
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            let radio = UIAction(title: "Радио по треку", image: UIImage(systemName: "dot.radiowaves.left.and.right")) { _ in
+                InsuMusicEngine.shared.playRadio(basedOn: track)
+            }
             let send = UIAction(title: "Отправить в Telegram", image: UIImage(systemName: "paperplane")) { _ in
                 self?.shareTrackInTelegram(track)
             }
@@ -616,7 +627,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
             let fav = UIAction(title: isSaved ? "Убрать из избранного" : "В избранное", image: UIImage(systemName: isSaved ? "heart.slash" : "heart")) { _ in
                 InsuMusicEngine.shared.toggleSaved(track: track)
             }
-            return UIMenu(title: track.title, children: [send, save, fav])
+            return UIMenu(title: track.title, children: [radio, send, save, fav])
         }
     }
 

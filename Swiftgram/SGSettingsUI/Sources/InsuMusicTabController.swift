@@ -218,7 +218,7 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
         self.searchBar.placeholder = "Поиск треков и исполнителей"
         self.searchBar.searchBarStyle = .minimal
         self.searchBar.returnKeyType = .search
-        self.searchBar.searchTextField.clearButtonMode = .always
+        self.searchBar.searchTextField.clearButtonMode = .whileEditing
 
         self.segmentedControl.selectedSegmentIndex = 0
         self.segmentedControl.addTarget(self, action: #selector(self.segmentChanged), for: .valueChanged)
@@ -543,10 +543,8 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
     }
 
     public func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.text = ""
         searchBar.resignFirstResponder()
         searchBar.setShowsCancelButton(false, animated: true)
-        self.searchBar(searchBar, textDidChange: "")
     }
 
     public func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {

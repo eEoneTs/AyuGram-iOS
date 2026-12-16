@@ -140,7 +140,7 @@ final class InsuMusicPickerController: ViewController, UISearchBarDelegate, UITa
         self.searchBar.searchBarStyle = .minimal
         self.searchBar.barStyle = theme.overallDarkAppearance ? .black : .default
         self.searchBar.tintColor = theme.list.itemAccentColor
-        self.searchBar.searchTextField.clearButtonMode = .always
+        self.searchBar.searchTextField.clearButtonMode = .whileEditing
 
         self.segmentedControl.selectedSegmentIndex = 0
         self.segmentedControl.addTarget(self, action: #selector(self.segmentChanged), for: .valueChanged)
@@ -268,10 +268,8 @@ final class InsuMusicPickerController: ViewController, UISearchBarDelegate, UITa
     }
 
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.text = ""
         searchBar.resignFirstResponder()
         searchBar.setShowsCancelButton(false, animated: true)
-        self.searchBar(searchBar, textDidChange: "")
     }
 
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {

@@ -29,6 +29,7 @@ private final class AttachmentFileControllerArguments {
     let openGallery: () -> Void
     let openFiles: () -> Void
     let scanDocument: () -> Void
+    let openInsuMusic: () -> Void
     let expandSavedMusic: () -> Void
     let expandRecentMusic: () -> Void
     let send: (EngineRawMessage) -> Void
@@ -38,13 +39,14 @@ private final class AttachmentFileControllerArguments {
     let setMessageSelection: ([EngineMessage.Id], EngineRawMessage?, Bool) -> Void
     let openMessageContextAction: ((EngineMessage, ASDisplayNode?, CGRect?, UIGestureRecognizer?) -> Void)
 
-    init(context: AccountContext, isAudio: Bool, isAttach: Bool, openGallery: @escaping () -> Void, openFiles: @escaping () -> Void, scanDocument: @escaping () -> Void, expandSavedMusic: @escaping () -> Void, expandRecentMusic: @escaping () -> Void, send: @escaping (EngineRawMessage) -> Void, toggleMediaPlayback: @escaping (EngineRawMessage) -> Void, isSelectionActive: @escaping () -> Bool, toggleMessageSelection: @escaping (EngineRawMessage) -> Void, setMessageSelection: @escaping ([EngineMessage.Id], EngineRawMessage?, Bool) -> Void, openMessageContextAction: @escaping ((EngineMessage, ASDisplayNode?, CGRect?, UIGestureRecognizer?) -> Void)) {
+    init(context: AccountContext, isAudio: Bool, isAttach: Bool, openGallery: @escaping () -> Void, openFiles: @escaping () -> Void, scanDocument: @escaping () -> Void, openInsuMusic: @escaping () -> Void, expandSavedMusic: @escaping () -> Void, expandRecentMusic: @escaping () -> Void, send: @escaping (EngineRawMessage) -> Void, toggleMediaPlayback: @escaping (EngineRawMessage) -> Void, isSelectionActive: @escaping () -> Bool, toggleMessageSelection: @escaping (EngineRawMessage) -> Void, setMessageSelection: @escaping ([EngineMessage.Id], EngineRawMessage?, Bool) -> Void, openMessageContextAction: @escaping ((EngineMessage, ASDisplayNode?, CGRect?, UIGestureRecognizer?) -> Void)) {
         self.context = context
         self.isAudio = isAudio
         self.isAttach = isAttach
         self.openGallery = openGallery
         self.openFiles = openFiles
         self.scanDocument = scanDocument
+        self.openInsuMusic = openInsuMusic
         self.expandSavedMusic = expandSavedMusic
         self.expandRecentMusic = expandRecentMusic
         self.send = send
@@ -80,6 +82,7 @@ private enum AttachmentFileEntry: ItemListNodeEntry {
     case selectFromGallery(PresentationTheme, String)
     case selectFromFiles(PresentationTheme, String)
     case scanDocument(PresentationTheme, String)
+    case selectFromInsuMusic(PresentationTheme, String)
 
     case savedHeader(PresentationTheme, String)
     case savedFile(Int32, PresentationTheme, EngineRawMessage?, ChatHistoryMessageSelection)
@@ -95,7 +98,7 @@ private enum AttachmentFileEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .selectFromGallery, .selectFromFiles, .scanDocument:
+        case .selectFromGallery, .selectFromFiles, .scanDocument, .selectFromInsuMusic:
             return AttachmentFileSection.select.rawValue
         case .savedHeader, .savedFile, .savedShowMore:
             return AttachmentFileSection.savedMusic.rawValue
@@ -114,10 +117,12 @@ private enum AttachmentFileEntry: ItemListNodeEntry {
             return 1
         case .scanDocument:
             return 2
-        case .savedHeader:
+        case .selectFromInsuMusic:
             return 3
+        case .savedHeader:
+            return 4
         case let .savedFile(index, _, _, _):
-            return 4 + index
+            return 5 + index
         case .savedShowMore:
             return 9999
         case .recentHeader:
@@ -151,6 +156,12 @@ private enum AttachmentFileEntry: ItemListNodeEntry {
             }
         case let .scanDocument(lhsTheme, lhsText):
             if case let .scanDocument(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                return true
+            } else {
+                return false
+            }
+        case let .selectFromInsuMusic(lhsTheme, lhsText):
+            if case let .selectFromInsuMusic(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
                 return true
             } else {
                 return false
@@ -230,6 +241,11 @@ private enum AttachmentFileEntry: ItemListNodeEntry {
         case let .scanDocument(_, text):
             return ItemListPeerActionItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesItemList.scanIcon(presentationData.theme), title: text, alwaysPlain: false, sectionId: self.section, height: .generic, editing: false, action: {
                 arguments.scanDocument()
+            })
+        case let .selectFromInsuMusic(_, text):
+            let icon = UIImage(systemName: "music.note")?.withTintColor(presentationData.theme.list.itemAccentColor, renderingMode: .alwaysOriginal)
+            return ItemListPeerActionItem(presentationData: presentationData, systemStyle: .glass, icon: icon, title: text, alwaysPlain: false, sectionId: self.section, height: .generic, editing: false, action: {
+                arguments.openInsuMusic()
             })
         case let .savedHeader(_, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
@@ -327,6 +343,9 @@ private func attachmentFileControllerEntries(
         entries.append(.selectFromGallery(presentationData.theme, presentationData.strings.Attachment_SelectFromGallery))
     }
     entries.append(.selectFromFiles(presentationData.theme, presentationData.strings.Attachment_SelectFromFiles))
+    if case .audio = mode {
+        entries.append(.selectFromInsuMusic(presentationData.theme, "Выбрать из InsuMusic"))
+    }
     if hasScan {
         entries.append(.scanDocument(presentationData.theme, presentationData.strings.Attachment_ScanDocument))
     }
@@ -579,6 +598,7 @@ public func makeAttachmentFileControllerImpl(
     var updateTabBarVisibilityImpl: ((Bool) -> Void)?
     var expandImpl: (() -> Void)?
     var dismissImpl: (() -> Void)?
+    var presentInsuMusicImpl: (() -> Void)?
     var dismissInputImpl: (() -> Void)?
     var updateIsSearchingImpl: ((Bool) -> Void)?
     var updateSelectionCountImpl: ((Int) -> Void)?
@@ -608,6 +628,9 @@ public func makeAttachmentFileControllerImpl(
         scanDocument: {
             presentDocumentScanner?()
             dismissImpl?()
+        },
+        openInsuMusic: {
+            presentInsuMusicImpl?()
         },
         expandSavedMusic: {
             updateState { state in
@@ -1061,6 +1084,13 @@ public func makeAttachmentFileControllerImpl(
         if didPreviewAudio {
             context.sharedContext.mediaManager.setPlaylist(nil, type: .music, control: .playback(.pause))
         }
+    }
+    presentInsuMusicImpl = { [weak controller] in
+        let picker = InsuMusicPickerController(context: context, onPick: { references in
+            send(references, false, nil, nil)
+            dismissImpl?()
+        })
+        controller?.present(picker, in: .window(.root))
     }
     dismissInputImpl = { [weak controller] in
         controller?.view.endEditing(true)

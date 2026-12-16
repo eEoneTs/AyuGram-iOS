@@ -93,7 +93,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "\(Self.baseURL)/search?q=\(encoded)&limit=25") else {
+              let url = URL(string: "\(Self.baseURL)/search?q=\(encoded)&limit=40") else {
             DispatchQueue.main.async { completion([], nil) }
             return
         }

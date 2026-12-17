@@ -41,6 +41,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     public static let shared = InsuMusicEngine()
     public static let stateDidChange = Notification.Name("InsuMusic.stateDidChange")
     public static let tabVisibilityDidChange = Notification.Name("InsuMusic.tabVisibilityDidChange")
+    public static let willStartPlayback = Notification.Name("InsuMusic.willStartPlayback")
 
     private static let baseURL = "https://music.insuteam.xyz"
     private static let apiKey = "__INSU_MUSIC_KEY__"
@@ -283,6 +284,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
         self.configureAudioSession()
         self.configureRemoteCommandsIfNeeded()
+        NotificationCenter.default.post(name: Self.willStartPlayback, object: nil)
 
         AyuSpotify.shared.register(backend: self)
         AyuSpotify.shared.backendDidConnect()
@@ -622,6 +624,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     }
 
     public func resume() {
+        NotificationCenter.default.post(name: Self.willStartPlayback, object: nil)
         self.configureAudioSession()
         self.player?.play()
         self.isPlaying = true

@@ -1608,6 +1608,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
                     // AyuGram: offer a newer build once the interface is up.
                     InsuVPNManager.shared.attach(sharedContext: context.context.sharedContext)
+                    AppDelegate.setupInsuMusicAudioCoordination(sharedContext: context.context.sharedContext)
                     ayuGramPresentUpdateIfNeeded(context: context.context)
                     ayuGramOpenWebSearch = { context, query in
                         guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
@@ -4206,5 +4207,35 @@ private final class NavigationBarOverflowMenuReferenceSource: ContextReferenceCo
 
     func transitionInfo() -> ContextControllerReferenceViewInfo? {
         return ContextControllerReferenceViewInfo(referenceView: self.sourceView, contentAreaInScreenSpace: mainWindowScreenBounds)
+    }
+}
+
+private var insuMusicMediaSyncDisposable: Disposable?
+private var insuMusicWillStartObserver: NSObjectProtocol?
+
+private extension AppDelegate {
+    static func setupInsuMusicAudioCoordination(sharedContext: SharedAccountContext) {
+        if insuMusicWillStartObserver == nil {
+            insuMusicWillStartObserver = NotificationCenter.default.addObserver(forName: InsuMusicEngine.willStartPlayback, object: nil, queue: .main) { [weak sharedContext] _ in
+                sharedContext?.mediaManager.setPlaylist(nil, type: .music, control: .playback(.pause))
+                sharedContext?.mediaManager.setPlaylist(nil, type: .voice, control: .playback(.pause))
+            }
+        }
+        if insuMusicMediaSyncDisposable == nil {
+            insuMusicMediaSyncDisposable = (sharedContext.mediaManager.globalMediaPlayerState
+            |> deliverOnMainQueue).start(next: { playlistStateAndType in
+                guard let (_, playbackState, _) = playlistStateAndType, case let .state(state) = playbackState else {
+                    return
+                }
+                switch state.status.status {
+                case .playing, .buffering(_, true, _, _):
+                    if InsuMusicEngine.shared.isPlaying {
+                        InsuMusicEngine.shared.pause()
+                    }
+                default:
+                    break
+                }
+            })
+        }
     }
 }

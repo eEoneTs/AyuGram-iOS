@@ -643,8 +643,11 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
     }
 
     private func shareTrackInTelegram(_ track: InsuMusicTrack) {
+        self.spinner.startAnimating()
         InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, _ in
-            guard let self, let fileURL else { return }
+            guard let self else { return }
+            self.spinner.stopAnimating()
+            guard let fileURL else { return }
             let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? nil
             let randomId = Int64.random(in: Int64.min ... Int64.max)
             let resource = LocalFileReferenceMediaResource(localFilePath: fileURL.path, randomId: randomId)
@@ -669,8 +672,11 @@ public final class InsuMusicTabController: ViewController, UISearchBarDelegate, 
     }
 
     private func saveTrackToDevice(_ track: InsuMusicTrack) {
+        self.spinner.startAnimating()
         InsuMusicEngine.shared.downloadTrackFile(track: track) { [weak self] fileURL, _ in
-            guard let self, let fileURL else { return }
+            guard let self else { return }
+            self.spinner.stopAnimating()
+            guard let fileURL else { return }
             let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
             if let popover = activity.popoverPresentationController {
                 popover.sourceView = self.view

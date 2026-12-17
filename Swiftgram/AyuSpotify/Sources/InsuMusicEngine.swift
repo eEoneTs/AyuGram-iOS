@@ -332,8 +332,13 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         }
 
         self.timeObserver = self.player?.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0, preferredTimescale: 1), queue: .main) { [weak self] _ in
-            self?.publishPlayerState()
-            self?.checkPreloadNextTrack()
+            guard let self else { return }
+            self.publishPlayerState()
+            self.checkPreloadNextTrack()
+            if self.isPlaying, let current = self.currentTrack, current.duration > 0,
+               self.currentPositionMs() >= (current.duration * 1000 + 1500) {
+                self.handleTrackEnded()
+            }
         }
 
         self.publishPlayerState()
@@ -510,13 +515,15 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     }
 
     private func durationMs(for track: InsuMusicTrack) -> Int {
+        let metaMs = track.duration > 0 ? track.duration * 1000 : 0
         if let dur = self.player?.currentItem?.duration, dur.isNumeric {
             let sec = CMTimeGetSeconds(dur)
             if sec.isFinite && sec > 0 {
-                return Int(sec * 1000.0)
+                let itemMs = Int(sec * 1000.0)
+                return metaMs > 0 ? min(itemMs, metaMs + 2000) : itemMs
             }
         }
-        return max(1000, track.duration * 1000)
+        return max(1000, metaMs)
     }
 
     public func isTrackSaved(_ trackId: String) -> Bool {

@@ -52,6 +52,9 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     private var endObserver: NSObjectProtocol?
     private var timeControlObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
+    private var preloadedTrackId: String?
+    private var preloadedItem: AVPlayerItem?
+    private var isExtendingQueueForPreload = false
     private var remoteCommandsConfigured = false
 
     public private(set) var queue: [InsuMusicTrack] = []
@@ -59,6 +62,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     public private(set) var isPlaying: Bool = false
     public private(set) var isShuffling: Bool = false
     public private(set) var repeatMode: AyuSpotifyRepeatMode = .off
+    public private(set) var contextTitle: String = "InsuMusic"
 
     public var currentTrack: InsuMusicTrack? {
         guard self.currentIndex >= 0, self.currentIndex < self.queue.count else {
@@ -212,6 +216,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
     // MARK: - Playback
 
     public func play(track: InsuMusicTrack, queue: [InsuMusicTrack]) {
+        self.contextTitle = "InsuMusic"
         self.queue = queue.isEmpty ? [track] : queue
         self.currentIndex = self.queue.firstIndex(where: { $0.id == track.id }) ?? 0
         self.startCurrentTrack()
@@ -225,12 +230,16 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
         self.startCurrentTrack()
     }
 
-    public func playRadio(basedOn track: InsuMusicTrack) {
+    public func playRadio(basedOn track: InsuMusicTrack, title: String? = nil) {
+        self.contextTitle = title ?? "Радио · \(track.artist)"
         if self.currentTrack?.id != track.id {
-            self.play(track: track, queue: [track])
+            self.queue = [track]
+            self.currentIndex = 0
+            self.startCurrentTrack()
         } else {
             self.queue = [track]
             self.currentIndex = 0
+            self.publishPlayerState()
             NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
         }
         self.fetchRadio(seedTrackId: track.id) { [weak self] tracks, _ in
@@ -247,14 +256,19 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
     public func startMyWave(completion: ((String?) -> Void)? = nil) {
         if let seed = self.savedTracks.randomElement() {
-            self.playRadio(basedOn: seed)
+            self.playRadio(basedOn: seed, title: "Моя волна · \(seed.artist)")
+            completion?(nil)
+            return
+        }
+        if let current = self.currentTrack {
+            self.playRadio(basedOn: current, title: "Моя волна · \(current.artist)")
             completion?(nil)
             return
         }
         self.fetchCharts { [weak self] tracks, error in
             guard let self else { return }
-            if let seed = tracks.randomElement() {
-                self.playRadio(basedOn: seed)
+            if let seed = tracks.prefix(15).randomElement() {
+                self.playRadio(basedOn: seed, title: "Моя волна · \(seed.artist)")
                 completion?(nil)
             } else {
                 completion?(error ?? "Не удалось запустить волну")
@@ -275,10 +289,17 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
         self.cleanupObservers()
 
-        let asset = AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": ["X-Music-Key": Self.apiKey]
-        ])
-        let item = AVPlayerItem(asset: asset)
+        let item: AVPlayerItem
+        if self.preloadedTrackId == track.id, let readyItem = self.preloadedItem {
+            item = readyItem
+            self.preloadedItem = nil
+            self.preloadedTrackId = nil
+        } else {
+            let asset = AVURLAsset(url: url, options: [
+                "AVURLAssetHTTPHeaderFieldsKey": ["X-Music-Key": Self.apiKey]
+            ])
+            item = AVPlayerItem(asset: asset)
+        }
         item.preferredForwardBufferDuration = 5.0
         if self.player == nil {
             self.player = AVPlayer(playerItem: item)
@@ -312,11 +333,71 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
 
         self.timeObserver = self.player?.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0, preferredTimescale: 1), queue: .main) { [weak self] _ in
             self?.publishPlayerState()
+            self?.checkPreloadNextTrack()
         }
 
         self.publishPlayerState()
         self.updateNowPlayingInfo()
         NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
+    }
+
+    private func checkPreloadNextTrack() {
+        guard self.isPlaying, let current = self.currentTrack else {
+            return
+        }
+        let durMs = self.durationMs(for: current)
+        let posMs = self.currentPositionMs()
+        let remainingSec = Double(durMs - posMs) / 1000.0
+        guard durMs > 15000, remainingSec > 0, remainingSec <= 25.0 else {
+            return
+        }
+
+        if self.currentIndex + 1 < self.queue.count {
+            let nextTrack = self.queue[self.currentIndex + 1]
+            self.preloadTrack(nextTrack)
+        } else if self.repeatMode == .off && !self.isExtendingQueueForPreload {
+            self.isExtendingQueueForPreload = true
+            self.fetchRadio(seedTrackId: current.id) { [weak self] tracks, _ in
+                guard let self else { return }
+                self.isExtendingQueueForPreload = false
+                let existing = Set(self.queue.map { $0.id })
+                let fresh = tracks.filter { !existing.contains($0.id) }
+                if !fresh.isEmpty {
+                    self.queue.append(contentsOf: fresh)
+                    NotificationCenter.default.post(name: Self.stateDidChange, object: nil)
+                    if self.currentIndex + 1 < self.queue.count {
+                        self.preloadTrack(self.queue[self.currentIndex + 1])
+                    }
+                }
+            }
+        }
+    }
+
+    private func preloadTrack(_ track: InsuMusicTrack) {
+        guard self.preloadedTrackId != track.id, let streamUrl = URL(string: track.streamUrl) else {
+            return
+        }
+        self.preloadedTrackId = track.id
+
+        if let encoded = track.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+           let prewarmUrl = URL(string: "\(Self.baseURL)/prewarm/\(encoded)") {
+            var req = URLRequest(url: prewarmUrl)
+            req.timeoutInterval = 15.0
+            req.setValue(Self.apiKey, forHTTPHeaderField: "X-Music-Key")
+            URLSession.shared.dataTask(with: req).resume()
+        }
+
+        let asset = AVURLAsset(url: streamUrl, options: [
+            "AVURLAssetHTTPHeaderFieldsKey": ["X-Music-Key": Self.apiKey]
+        ])
+        asset.loadValuesAsynchronously(forKeys: ["playable", "duration"]) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.preloadedTrackId == track.id else { return }
+                let item = AVPlayerItem(asset: asset)
+                item.preferredForwardBufferDuration = 10.0
+                self.preloadedItem = item
+            }
+        }
     }
 
     private func handleTrackEnded() {
@@ -476,7 +557,7 @@ public final class InsuMusicEngine: NSObject, AyuSpotifyBackend {
             receivedAt: CACurrentMediaTime(),
             isPaused: !self.isPlaying,
             playbackSpeed: effectiveRate,
-            contextTitle: "InsuMusic",
+            contextTitle: self.contextTitle,
             contextURI: "insumusic:search",
             isShuffling: self.isShuffling,
             repeatMode: self.repeatMode,
